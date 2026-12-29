@@ -8,7 +8,7 @@ import {
   pluginManifestSchema,
   type PluginManifest
 } from '../../../shared/plugins/manifest/plugin-manifest'
-import { isPlausiblePluginIconSvg } from '../../../shared/plugins/artifacts/plugin-icon-theme-artifact'
+import { isPlausiblePluginIconSvg } from '#shared/plugins/artifacts/plugin-icon-theme-artifact'
 import { validateDeclaredPluginArtifacts } from './plugin-artifact-validation'
 import { hashPluginTree } from './plugin-content-hash'
 
