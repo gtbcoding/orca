@@ -114,6 +114,13 @@ function isRejectedQueryStatus(status: string): boolean {
   return status === '400' || status === '422'
 }
 
+function lineReportsProblemWith(message: string, subject: RegExp, problem: RegExp): boolean {
+  return message.split('\n').some((line) => {
+    const start = line.search(subject)
+    return start !== -1 && problem.test(line.slice(start))
+  })
+}
+
 /** Older servers reject these optimizations; ordinary permission/transport errors are not capabilities. */
 export function isUnsupportedReviewListFilter(message: string, state: string): boolean {
   const status = glabHttpStatus(message)
@@ -121,12 +128,16 @@ export function isUnsupportedReviewListFilter(message: string, state: string): b
     return false
   }
   return (
-    /source_project_id[^\n]*(?:unsupported|unknown|unrecognized|not permitted|not allowed|invalid)/i.test(
-      message
+    lineReportsProblemWith(
+      message,
+      /source_project_id/i,
+      /unsupported|unknown|unrecognized|not permitted|not allowed|invalid/i
     ) ||
     (state === 'locked' &&
-      /\bstate\b[^\n]*(?:does not have a valid value|invalid|unsupported|not (?:an? )?allowed)/i.test(
-        message
+      lineReportsProblemWith(
+        message,
+        /\bstate\b/i,
+        /does not have a valid value|invalid|unsupported|not (?:an? )?allowed/i
       ))
   )
 }

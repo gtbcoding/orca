@@ -8,11 +8,12 @@ const MAX_STALLED_DIRECTORY_PROBES = 2
 export type AsyncProbeOutcome = 'found' | 'missing' | 'timeout'
 
 export function normalizeWindowsDirKey(dir: string): string {
-  const normalized = win32
-    .normalize(dir)
-    .replace(/[\\/]+$/, '')
-    .toLowerCase()
-  return normalized || dir.toLowerCase()
+  const normalized = win32.normalize(dir)
+  let end = normalized.length
+  while (normalized[end - 1] === '\\' || normalized[end - 1] === '/') {
+    end--
+  }
+  return (normalized.slice(0, end) || dir).toLowerCase()
 }
 
 export function searchWindowsPathDirectories(pathValue: string, env: NodeJS.ProcessEnv): string[] {

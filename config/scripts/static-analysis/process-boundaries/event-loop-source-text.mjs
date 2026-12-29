@@ -5,7 +5,7 @@ const ESCAPE =
 const PATH_LITERAL = /(['"`])(?=((?:\.|#shared[\\/]|@renderer[\\/]|@[\\/]|src[\\/])[^'"`\n]*)\1)/g
 const SQLITE_LITERAL =
   /(['"`])(?=(?:node:sqlite|better-sqlite3|(?:[^'"`\n]*\/)?(?:sync-database|sqlite-statement)(?:\.[cm]?[jt]s)?)\1)/
-const STAR_EXPORT = /\bexport(?:\s|\/\*[^]*?\*\/|\/\/.*\n)*\*/
+const STAR_EXPORT = /\bexport(?:\s|\/\*(?:(?!\*\/)[^])*\*\/|\/\/.*\n)*\*/
 
 /** Source text with escapes decoded: an identifier or string literal then always appears by its real name. */
 function decodeEscapes(contents) {

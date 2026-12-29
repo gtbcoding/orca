@@ -138,7 +138,7 @@ export function isPlausiblePluginIconSvg(text: string): boolean {
   return (
     svg.length > 0 &&
     svg.length <= PLUGIN_ICON_SVG_MAX_BYTES &&
-    /^(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>/]/i.test(svg) &&
+    /^(?:<\?xml[^>]*\?>\s*)?(?:<!--(?:(?!-->)[\s\S])*-->\s*)*<svg[\s>/]/i.test(svg) &&
     !/<!(?:DOCTYPE|ENTITY)/i.test(svg)
   )
 }
