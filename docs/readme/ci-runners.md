@@ -3,11 +3,10 @@
 All workflows run on free GitHub-hosted standard runners: the repository is
 public and the Enterprise plan allows 1,000 concurrent jobs (50 macOS).
 
-PR checks, macOS/Linux/Windows builds (including adhoc, hourly, and release
-packaging), template qualification, node-server lanes, and benchmarks run
+PR checks, macOS/Linux/Windows release builds, template qualification, node-server lanes, and benchmarks run
 entirely on GitHub-hosted `ubuntu-*`, `macos-15`, `macos-15-intel`, and
-`windows-2022` runners. macOS packaging (`adhoc-mac-build.yml`,
-`hourly-mac-build.yml`, and `release-mac-build.yml`) splits architectures across
+`windows-2022` runners. macOS packaging
+(`release-mac-build.yml`) splits architectures across
 native `macos-15` (`arm64`) and `macos-15-intel` (`x64`) runners so `afterPack`
 boots each packaged terminal host natively and notarization runs in parallel; an
 `ubuntu-24.04` job merges both slices into `latest-mac.yml`.

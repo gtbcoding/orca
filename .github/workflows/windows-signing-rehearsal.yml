@@ -33,6 +33,9 @@ on:
         type: string
         default: ''
 
+# PR-head source must not reach the dispatch branch's caches; the cache service enforces this.
+cache-mode: none
+
 concurrency:
   group: windows-signing-rehearsal
   cancel-in-progress: false

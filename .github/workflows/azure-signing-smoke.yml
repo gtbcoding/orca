@@ -37,6 +37,9 @@ on:
 permissions:
   contents: read
 
+# PR-head source must not reach the dispatch branch's caches; the cache service enforces this.
+cache-mode: none
+
 jobs:
   smoke-sign:
     if: github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main' && (inputs.mode == '' || inputs.mode == 'smoke')
