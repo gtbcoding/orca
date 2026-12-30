@@ -1,5 +1,9 @@
 # Orca Mobile
 
+This fork builds only for Linux and Windows. The iOS and Android native projects, store releases and
+their tooling are removed. The code here still builds the page that the desktop app serves to a paired
+phone's browser (`pnpm run build:mobile-web` from the repository root).
+
 React Native companion app for Orca. Monitor worktrees, view terminal output, and send commands from your phone.
 
 Local development uses two processes:
@@ -9,14 +13,13 @@ Local development uses two processes:
 
 Unless a command says otherwise, run mobile app commands from the `mobile/` directory.
 
-The Node commands `pnpm android:check`, `pnpm rpc:diff` and `pnpm rpc:record` use a development dependency linked to `../src/packages/process-host`. Mobile's install supplies the link, and `tsx` runs its source with the `orca-source` condition, so these command wrappers do not require a desktop install or package build. Keep that source directory in sparse checkouts. The recording suites still need root dependencies when they exercise desktop modules. The React Native app does not import this host package.
+The Node commands `pnpm rpc:diff` and `pnpm rpc:record` use a development dependency linked to `../src/packages/process-host`. Mobile's install supplies the link, and `tsx` runs its source with the `orca-source` condition, so these command wrappers do not require a desktop install or package build. Keep that source directory in sparse checkouts. The recording suites still need root dependencies when they exercise desktop modules. The React Native app does not import this host package.
 
 ## Prerequisites
 
 - Node.js 24+
 - pnpm
-- Xcode and/or Android Studio tooling for simulator or device builds
-- Expo Go on your phone, or a development client build when native modules are needed
+- Expo Go on your phone
 - Phone and desktop on the same LAN when testing a physical phone
 
 ## Start Desktop Orca
@@ -46,60 +49,6 @@ pnpm start
 
 Scan the Expo QR code with your phone's camera on iOS, or Expo Go on Android.
 
-For a native dev-client build:
-
-```bash
-pnpm native ensure ios       # or: pnpm native ensure android [--device <name|udid|serial>]
-pnpm start --dev-client
-```
-
-`ensure` computes the Expo fingerprint of the native inputs (native dependencies, config plugins,
-`modules/`, `patches/`, and the Expo config). On a **HIT** it installs the cached build on the booted
-simulator or the running emulator in a few seconds. On a **MISS** it regenerates `ios/` or `android/`,
-runs `expo run:<platform>`, and caches the result. `--rebuild` forces a fresh build.
-
-Builds are cached per fingerprint in the user cache directory (`~/Library/Caches/orca-mobile/native-builds`
-on macOS, `$XDG_CACHE_HOME/orca-mobile/native-builds` on Linux, `%LOCALAPPDATA%\orca-mobile\native-builds`
-on Windows, or `ORCA_MOBILE_NATIVE_BUILD_CACHE_DIR`), so every worktree reuses them. The newest three
-per platform are kept. `app.config.js` also registers the cache as Expo's `buildCacheProvider`, so a
-plain `pnpm ios` / `pnpm android` installs a cached build instead of compiling. Only `ensure` writes to
-the cache, because `expo run` reuses an existing `ios/` or `android/` directory even when it was
-generated from older inputs. Expo caches iOS Simulator builds only, not physical devices.
-
-`pnpm native fingerprint` prints the current hashes. On pull requests, the `Mobile native fingerprint`
-job reports in its summary whether the PR changes them, which means dev clients need a native rebuild.
-
-## Run checks on a temporary Android emulator
-
-Choose an existing Android virtual device (AVD) from `emulator -list-avds`. Set `ANDROID_HOME` to
-the SDK directory or put `emulator` and `adb` on your path. Replace `Pixel_API_36` with the AVD name.
-
-```bash
-pnpm android:check Pixel_API_36 -- adb shell getprop ro.build.version.sdk
-```
-
-The command boots a headless, read-only instance, waits for Android, and runs the program after
-`--` with `ANDROID_SERIAL` set to that device. It returns the program's exit code and closes the
-instance on completion, cancellation or timeout. Changes to the guest are discarded. The timeout
-includes boot and defaults to 600 seconds. Set `--seconds` before `--` to change it.
-
-Use a current emulator with `-id` support. The wrapper checks the instance ID before running your
-program, so another copy of the same AVD can run at the same time. Choose a foreground command
-that honors `ANDROID_SERIAL`. On macOS and Linux the command inherits standard input but has no
-controlling terminal, so prompts that open `/dev/tty` will fail. A command that starts a background
-service must manage that service itself. On cancellation, the wrapper allows up to 30 seconds for
-cleanup and reports an error if it cannot confirm shutdown.
-
-To share one boot across several checks on macOS or Linux, put `adb` on your path and pass a script.
-Use `adb shell -n` so each command leaves the rest of the script on standard input.
-
-```bash
-pnpm android:check Pixel_API_36 --seconds 300 -- sh -eu <<'CHECKS'
-adb shell -n getprop ro.build.version.sdk
-adb shell -n wm size
-CHECKS
-```
-
 ## Pair With Desktop Orca
 
 1. Open Orca desktop.
@@ -110,20 +59,6 @@ CHECKS
 For the Android emulator, use `ws://10.0.2.2:6768`. For a physical phone, use the desktop LAN IP, for example `ws://192.168.0.179:6768`.
 
 If the phone has a stale host entry, remove it from the app and pair again.
-
-## Development Paths
-
-### Android Phone
-
-1. Install Expo Go from Google Play
-2. Run `pnpm start`, scan QR with Expo Go
-3. For native modules: `pnpm exec expo run:android`
-4. Run with `pnpm start --dev-client`
-
-### iOS Simulator
-
-1. Install Xcode from the App Store
-2. Run `pnpm start --ios` to open in iOS Simulator
 
 ## Physical Phone Debugging
 
@@ -214,49 +149,6 @@ UI copy goes through `src/i18n`, with the same call shape and languages as deskt
 Run `pnpm sync:mobile-localization` from the repo root to add new keys to `src/i18n/locales/en.json`;
 other catalogs may lag and fall back to English. `pnpm verify:mobile-localization` and
 `pnpm verify:mobile-localization-coverage` run in CI. iOS permission prompts live in `locales/<lang>.json`.
-
-## Android Release Signing
-
-`plugins/android-release-signing.js` adds a `release` signing config to the generated
-`android/app/build.gradle`. It reads `ORCA_ANDROID_KEYSTORE_PATH`, `ORCA_ANDROID_KEYSTORE_PASSWORD`,
-`ORCA_ANDROID_KEY_ALIAS` and `ORCA_ANDROID_KEY_PASSWORD` at build time; nothing is written into the
-project. Without them, local release builds keep Expo's debug key.
-
-The keystore in these secrets is the Play **upload key**. Google re-signs every upload with its own
-Play app signing key (SHA-256 `A0:A6:67:69:…:DA:07`), which no one outside Google holds. The
-workflow fails before building if any of these is missing:
-
-| Name                             | Kind   | Value                                                   |
-| -------------------------------- | ------ | ------------------------------------------------------- |
-| `ORCA_ANDROID_KEYSTORE_BASE64`   | secret | the upload keystore, base64-encoded                     |
-| `ORCA_ANDROID_KEYSTORE_PASSWORD` | secret | keystore password                                       |
-| `ORCA_ANDROID_KEY_ALIAS`         | secret | key alias                                               |
-| `ORCA_ANDROID_KEY_PASSWORD`      | secret | key password (same as the keystore password for PKCS12) |
-| `ORCA_PLAY_SERVICE_ACCOUNT_JSON` | secret | JSON key of a service account with release access       |
-
-## Android Release
-
-Android ships as `dev.orca.app` (iOS keeps `com.stably.orca.mobile`). Pushing an `android-v<version>`
-tag, or running `.github/workflows/mobile-android-release.yml` by hand, does this:
-
-- builds the AAB with the upload key and uploads it to Play's internal testing track
-- downloads Google's signed universal APK for that versionCode (`fastlane android download_signed_apk`)
-  and fails unless its `V3.0 Signer` is Google's app signing key. It also fails if the APK carries
-  Play's automatic-protection code (any `com.pairip` class, such as its license check): that check closes the app
-  wherever Google Play is disabled or unreachable, such as mainland China. Keep **automatic
-  protection off** in Play Console (Test and release > App integrity).
-- publishes that APK and its `.sha256` as the `android-v<version>` GitHub pre-release
-
-Play and GitHub installs are the same signed app, so either can update the other. Promotion to
-production is manual in Play Console. A manual run with `publish_github_release` off only builds the
-AAB and validates it with Play (`validate_only`); nothing is released.
-
-Play rejects a versionCode it has seen, so bump `expo.android.versionCode` for every release. The
-upload fails before anything is published when the bump is missing.
-
-The app checks who installed it at runtime (`modules/orca-play-store-presence`). Installed by the
-Play Store, it shows no GitHub update card and no "Check for updates" row. Otherwise it checks
-GitHub for `android-v` releases. The retired `com.stably.orca.mobile` app checks `mobile-android-v`.
 
 ## Crash Reports
 

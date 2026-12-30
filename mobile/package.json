@@ -5,10 +5,6 @@
   "main": "index.js",
   "scripts": {
     "start": "node scripts/start-expo.mjs",
-    "android": "expo run:android",
-    "android:check": "node --import tsx --conditions=orca-source scripts/android-check.mjs",
-    "ios": "expo run:ios",
-    "native": "node scripts/native-client.mjs",
     "postinstall": "node scripts/build-terminal-webview-engine.mjs && node scripts/build-katex-page-style.mjs && node scripts/build-terminal-document-script.mjs && node scripts/build-compressed-locale-catalogs.mjs",
     "test": "vitest run",
     "typecheck": "node ../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs --project=mobile/tsconfig.json",
@@ -20,8 +16,7 @@
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
     "mock-server": "npx tsx scripts/mock-server.ts",
-    "repro:workspace-picker-lag": "npx tsx scripts/repro-workspace-picker-lag.ts",
-    "start:emulator": "node scripts/start-emulator.mjs"
+    "repro:workspace-picker-lag": "npx tsx scripts/repro-workspace-picker-lag.ts"
   },
   "dependencies": {
     "@formatjs/intl-pluralrules": "7.2.1",
