@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
+import { resolveDirectPnpmSpawn } from '../../config/scripts/tool-invocation/pnpm-cli-invocation.mjs'
 
 const expoBinNames =
   process.platform === 'win32' ? ['expo.CMD', 'expo.cmd', 'expo.ps1', 'expo'] : ['expo']
@@ -16,10 +17,10 @@ export function getMobileExpoExecutablePath(mobileDir) {
 
 function runPnpmInstall(mobileDir) {
   return new Promise((resolve, reject) => {
-    const install = spawn('pnpm', ['install', '--frozen-lockfile'], {
+    const pnpm = resolveDirectPnpmSpawn(['install', '--frozen-lockfile'])
+    const install = spawn(pnpm.command, pnpm.args, {
       cwd: mobileDir,
       env: process.env,
-      shell: process.platform === 'win32',
       stdio: 'inherit'
     })
     install.on('error', reject)

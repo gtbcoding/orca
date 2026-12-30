@@ -172,17 +172,19 @@ jobs:
           ORCA_BALANCE_UNIT_SHARDS: '1'
           ORCA_BACKGROUND_LAUNCH: '1'
           ORCA_UNIT_PHASE_REPORT: ${{ inputs.phase_diagnostics && 'ci-shards/unit-phases.json' || '' }}
+          SHARED_MODULE_CACHE: ${{ inputs.module_cache == 'job' || inputs.module_cache == 'shared' }}
+          WORKER_FLAG: ${{ (runner.arch == 'ARM64' || inputs.runner == 'ubuntu-24.04') && '--maxWorkers=4' || '' }}
         run: |
           ORCA_SHARD_SOURCE_SHA="$(git rev-parse HEAD)"
           export ORCA_SHARD_SOURCE_SHA
           # A miss or failed verification still gets fresh job-local reuse.
-          if [ "${{ inputs.module_cache == 'job' || inputs.module_cache == 'shared' }}" = true ]; then
+          if [ "$SHARED_MODULE_CACHE" = true ]; then
             ORCA_UNIT_MODULE_CACHE_PATH="${VERIFIED_TRANSFORMS:-$(mktemp -d "$RUNNER_TEMP/orca-vitest.XXXXXXXX")}"
             export ORCA_UNIT_MODULE_CACHE_PATH
           fi
           node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts \
             --shard=${{ matrix.shard.index }}/${{ matrix.shard.count }} \
-            ${{ (runner.arch == 'ARM64' || inputs.runner == 'ubuntu-24.04') && '--maxWorkers=4' || '' }}
+            ${WORKER_FLAG:+"$WORKER_FLAG"}
 
       - name: Show how to rerun failed test files
         if: failure() && steps.test-shard.outcome == 'failure'

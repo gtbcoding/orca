@@ -1,6 +1,6 @@
 // Shared constants and helpers for run-all.ts: result recording, the shipped desktop control
 // client wrapper, the echo service, phone sockets and workerd memory sampling.
-import { execSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import WebSocket from 'ws'
 import { RelayControlClient } from '../../../../src/main/runtime/mobile-cloud-relay/control-channel/relay-control-client'
 import { CloudRelayTransport } from '../../../../src/main/runtime/rpc/transports/relay-transport'
@@ -139,11 +139,11 @@ export async function waitFor(cond: () => boolean, ms: number): Promise<boolean>
 
 export function workerdRssMb(): number {
   try {
-    const out = execSync("ps -axo rss=,command= | grep -i '[w]orkerd serve' || true").toString()
+    const out = execFileSync('ps', ['-axo', 'rss=,command=']).toString()
     return Math.round(
       out
         .split('\n')
-        .filter(Boolean)
+        .filter((line) => /workerd serve/i.test(line))
         .reduce((sum, line) => sum + Number(line.trim().split(/\s+/)[0]), 0) / 1024
     )
   } catch {

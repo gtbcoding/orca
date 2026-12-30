@@ -276,8 +276,10 @@ export async function runHook(
         // exec ignores detached; spawn creates the process group needed for tree termination.
         let child: ReturnType<typeof spawn>
         try {
+          // nosemgrep: spawn-shell-true
           child = spawn(hookCommand.command, {
             cwd,
+            // The user writes these commands, or approves a repository's by content hash.
             shell,
             // Unattended hooks must suppress interactive Git prompts while retaining cached auth (#7652).
             env: promptGuardShellEnv(shellHookEnv),

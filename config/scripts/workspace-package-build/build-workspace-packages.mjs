@@ -12,7 +12,7 @@ import {
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
 import { OUTPUT_DIRECTORIES as XTERM_OUTPUT_DIRECTORIES } from '../../../src/packages/xterm/scripts/xterm-bundles.mjs'
-import { resolvePnpmCliInvocation } from '../tool-invocation/pnpm-cli-invocation.mjs'
+import { resolveDirectPnpmSpawn } from '../tool-invocation/pnpm-cli-invocation.mjs'
 
 const root = resolve(import.meta.dirname, '../../..')
 // In build order: the xterm build runs its tools through process-host.
@@ -119,12 +119,11 @@ function writeStamp(packageDir, inputs, names) {
 
 function runPackageBuild(name, inputs) {
   // Why not @orca/process-host: this builds it, so its dist may not exist yet.
-  const { command, prefixArgs, shell } = resolvePnpmCliInvocation()
-  const result = spawnSync(command, [...prefixArgs, '--filter', name, 'build'], {
+  const { command, args } = resolveDirectPnpmSpawn(['--filter', name, 'build'])
+  const result = spawnSync(command, args, {
     cwd: root,
     env: { ...process.env, ORCA_PACKAGE_INPUTS_HASH: inputs },
-    stdio: 'inherit',
-    shell
+    stdio: 'inherit'
   })
   if (result.error) {
     throw result.error

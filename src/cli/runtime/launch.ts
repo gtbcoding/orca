@@ -74,12 +74,6 @@ import {
 const STARTUP_ABORT_MS = 30_000
 
 export function launchOrcaApp(): void {
-  const overrideCommand = process.env.ORCA_OPEN_COMMAND
-  if (typeof overrideCommand === 'string' && overrideCommand.trim().length > 0) {
-    startDetached(overrideCommand, [], { detached: true, stdio: 'ignore', shell: true })
-    return
-  }
-
   // Launch on the same profile whose metadata openOrca awaits.
   const userDataPath = resolveLaunchUserDataPath()
   const overrideExecutable = process.env.ORCA_APP_EXECUTABLE

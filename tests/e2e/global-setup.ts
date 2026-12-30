@@ -1,6 +1,6 @@
 // Build current E2E output and create an isolated fixture repo whose path is shared with workers.
 
-import { execSync } from 'node:child_process'
+import { execFileSync, execSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -99,11 +99,14 @@ export default function globalSetup(): void {
 export function seedTestRepository(): string {
   // Resolve macOS /var symlinks like git does when registering repo.path.
   const testRepoDir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'orca-e2e-repo-')))
+  const git = (args: string[]): void => {
+    execFileSync('git', args, { cwd: testRepoDir, stdio: 'pipe' })
+  }
 
-  execSync('git init', { cwd: testRepoDir, stdio: 'pipe' })
-  execSync('git symbolic-ref HEAD refs/heads/main', { cwd: testRepoDir, stdio: 'pipe' })
-  execSync('git config user.email "e2e@test.local"', { cwd: testRepoDir, stdio: 'pipe' })
-  execSync('git config user.name "E2E Test"', { cwd: testRepoDir, stdio: 'pipe' })
+  git(['init'])
+  git(['symbolic-ref', 'HEAD', 'refs/heads/main'])
+  git(['config', 'user.email', 'e2e@test.local'])
+  git(['config', 'user.name', 'E2E Test'])
 
   writeFileSync(
     path.join(testRepoDir, 'README.md'),
@@ -119,19 +122,13 @@ export function seedTestRepository(): string {
   writeFileSync(path.join(testRepoDir, 'src', 'index.ts'), 'export const hello = "world"\n')
   writeFileSync(path.join(testRepoDir, 'src', 'diff-note-layout.ts'), 'export const seed = true\n')
 
-  execSync('git add -A', { cwd: testRepoDir, stdio: 'pipe' })
+  git(['add', '-A'])
   // Why: per-command -c so contributor global hooks/signing can't fail the seed without persisting into repo config.
-  const isolatedGit = 'git -c core.hooksPath=/dev/null -c commit.gpgsign=false'
-  execSync(`${isolatedGit} commit -m "Initial commit for E2E tests"`, {
-    cwd: testRepoDir,
-    stdio: 'pipe'
-  })
+  const isolated = ['-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false']
+  git([...isolated, 'commit', '-m', 'Initial commit for E2E tests'])
 
   // Seed a second worktree so retention/switching specs run; UUIDs keep concurrent workers apart.
   const worktreeDir = path.join(testRepoDir, '..', `orca-e2e-worktree-${randomUUID()}`)
-  execSync(`${isolatedGit} worktree add "${worktreeDir}" -b e2e-secondary`, {
-    cwd: testRepoDir,
-    stdio: 'pipe'
-  })
+  git([...isolated, 'worktree', 'add', worktreeDir, '-b', 'e2e-secondary'])
   return testRepoDir
 }

@@ -28,13 +28,9 @@ export function resolvePnpmCliInvocation({
     !NPM_OWN_CLI_PATH.test(npmExecPath)
   ) {
     if (JS_CLI_EXTENSION.test(npmExecPath)) {
-      return { command: nodeExecPath, prefixArgs: [npmExecPath], shell: false }
+      return { command: nodeExecPath, prefixArgs: [npmExecPath] }
     }
-    return {
-      command: npmExecPath,
-      prefixArgs: [],
-      shell: platform === 'win32' && /\.(cmd|bat)$/i.test(npmExecPath)
-    }
+    return { command: npmExecPath, prefixArgs: [] }
   }
 
   // Native pnpm exec omits npm_execpath; setup installs no pnpm.cmd alongside pnpm.exe.
@@ -43,13 +39,26 @@ export function resolvePnpmCliInvocation({
       (path) => fileExists(path)
     )
     if (native) {
-      return { command: native, prefixArgs: [], shell: false }
+      return { command: native, prefixArgs: [] }
     }
   }
 
-  return {
-    command: platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
-    prefixArgs: [],
-    shell: platform === 'win32'
+  return { command: platform === 'win32' ? 'pnpm.cmd' : 'pnpm', prefixArgs: [] }
+}
+
+/**
+ * For callers that can't use @orca/process-host. A Windows .cmd shim has to go through cmd.exe,
+ * which would read these characters in an argument as syntax, so such an argument is refused.
+ */
+export function resolveDirectPnpmSpawn(args, options = {}) {
+  const { platform = process.platform, commandShell = process.env.ComSpec || 'cmd.exe' } = options
+  const { command, prefixArgs } = resolvePnpmCliInvocation(options)
+  if (platform !== 'win32' || !/\.(cmd|bat)$/i.test(command)) {
+    return { command, args: [...prefixArgs, ...args] }
   }
+  const unsafe = args.find((arg) => /[\s"&|<>^%!()]/.test(arg))
+  if (unsafe !== undefined) {
+    throw new Error(`Cannot pass ${JSON.stringify(unsafe)} to ${command}; install the native pnpm.`)
+  }
+  return { command: commandShell, args: ['/d', '/c', command, ...args] }
 }

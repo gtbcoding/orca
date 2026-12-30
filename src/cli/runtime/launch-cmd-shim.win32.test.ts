@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { launchOrcaApp } from './launch'
 
 const TOUCHED_ENV = [
-  'ORCA_OPEN_COMMAND',
   'ORCA_APP_EXECUTABLE',
   'ORCA_USER_DATA_PATH',
   'ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT'
@@ -52,7 +51,6 @@ describe.skipIf(process.platform !== 'win32')('launchOrcaApp executable override
     )
     const userDataPath = join(tempDir, 'John Doe', 'orca')
     mkdirSync(userDataPath, { recursive: true })
-    delete process.env.ORCA_OPEN_COMMAND
     delete process.env.ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT
     process.env.ORCA_APP_EXECUTABLE = shimPath
     process.env.ORCA_USER_DATA_PATH = userDataPath
