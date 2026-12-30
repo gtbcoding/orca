@@ -66,7 +66,7 @@ static int read_command(unsigned long long *wal) {
 /* A companion may be absent; a WAL must match the size the caller absorbed. */
 static int companion_ok(const wchar_t *main, const wchar_t *suffix, long long size) {
   wchar_t name[32768];
-  if (swprintf(name, 32768, L"%ls%ls", main, suffix) < 0) return 0;
+  if (_snwprintf_s(name, 32768, _TRUNCATE, L"%ls%ls", main, suffix) < 0) return 0;
   WIN32_FILE_ATTRIBUTE_DATA data;
   if (!GetFileAttributesExW(name, GetFileExInfoStandard, &data)) {
     return GetLastError() == ERROR_FILE_NOT_FOUND || GetLastError() == ERROR_PATH_NOT_FOUND;
@@ -124,7 +124,7 @@ int wmain(int argc, wchar_t **argv) {
   /* A rollback journal of any size means an interrupted transaction: keep everything. */
   {
     wchar_t rollback[32768];
-    if (swprintf(rollback, 32768, L"%ls-journal", argv[1]) < 0 ||
+    if (_snwprintf_s(rollback, 32768, _TRUNCATE, L"%ls-journal", argv[1]) < 0 ||
         GetFileAttributesW(rollback) != INVALID_FILE_ATTRIBUTES ||
         GetLastError() != ERROR_FILE_NOT_FOUND ||
         !companion_ok(argv[1], L"-wal", (long long)wal) || !companion_ok(argv[1], L"-shm", -1)) {
@@ -150,11 +150,7 @@ int wmain(int argc, wchar_t **argv) {
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#ifdef __APPLE__
-#include <sys/mount.h>
-#else
 #include <sys/vfs.h>
-#endif
 
 static int fail_errno(const char *step, int error, int status) {
   switch (error) {
@@ -200,11 +196,7 @@ static int sync_directory(const char *main) {
   if (snprintf(copy, sizeof copy, "%s", main) >= (int)sizeof copy) return fail("sync", "other", 8);
   int dir = open(dirname(copy), O_RDONLY | O_CLOEXEC);
   if (dir < 0) return fail_errno("sync", errno, 8);
-#ifdef __APPLE__
-  int synced = fcntl(dir, F_FULLFSYNC) == 0 || fsync(dir) == 0;
-#else
   int synced = fsync(dir) == 0;
-#endif
   int sync_error = synced ? 0 : errno;
   if (close(dir) != 0) return fail_errno("close", errno, 8);
   return synced ? 0 : fail_errno("sync", sync_error, 8);
@@ -224,12 +216,8 @@ int main(int argc, char **argv) {
     close(fd); return fail_errno("stat", error, 3);
   }
   {
-#ifdef __APPLE__
-    local = strcmp(volume.f_fstypename, "apfs") == 0 || strcmp(volume.f_fstypename, "hfs") == 0;
-#else
     local = volume.f_type == 0xef53 || volume.f_type == 0x58465342 ||
             volume.f_type == 0x9123683e || volume.f_type == 0x2fc12fc1;
-#endif
   }
   /* SQLite's pending, reserved and shared bytes: no connection can read or write while held. */
   struct flock lock = {0};

@@ -10,16 +10,12 @@
 // Also: orca-provider-exec --newest-detached-job <cliPid> prints the age in seconds of the newest
 // job a stop of that CLI's chat would end though it left the CLI's process tree, or "none", or
 // "unknown <age of the CLI>" when it can't tell.
-// Linux also: orca-provider-exec --exec-without-inherited-fds -- <command> [args...] execs in place
+// Also: orca-provider-exec --exec-without-inherited-fds -- <command> [args...] execs in place
 // keeping only fds 0-2 and NODE_CHANNEL_FD, so a durable child can't hold the launcher's sockets.
-#if !defined(__APPLE__)
 #define _POSIX_C_SOURCE 200809L
-#endif
-#if defined(__linux__)
 #define _DEFAULT_SOURCE
 // glibc before 2.19 declares syscall() only under the older name.
 #define _BSD_SOURCE
-#endif
 
 #include <errno.h>
 #include <fcntl.h>
@@ -33,21 +29,12 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
-#if defined(__linux__)
 #include <dirent.h>
 #include <limits.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
-#endif
-#if defined(__APPLE__)
-#include <libproc.h>
-#include <limits.h>
-#include <mach/mach.h>
-#include <sys/proc.h>
-#include <sys/sysctl.h>
-// Newer than the deployment target; where it is missing no detached tool is ever signalled.
-extern int proc_signal_with_audittoken(audit_token_t *audittoken, int sig) __attribute__((weak_import));
-#endif
+
+extern char **environ;
 
 enum { OWNER_FD = 3, GATE_FD = 4, STATUS_FD = 5, OUTCOME_FD = 6, INPUT_FD = 7 };
 enum {
@@ -70,10 +57,8 @@ static struct sigaction saved_child_action;
 static sigset_t saved_mask;
 static sigset_t stop_set;
 static pid_t watcher_pid = -1;
-#if defined(__linux__)
 // The parent's read end; only the leader before exec and the watcher hold the write end.
 static int watcher_gone_fd = -1;
-#endif
 
 static void on_stop_signal(int signal_number) { stop_signal = signal_number; }
 
@@ -92,7 +77,6 @@ static int write_all(int fd, const char *data, size_t length) {
     return 0;
 }
 
-#if defined(__APPLE__) || defined(__linux__)
 // -1 unless the text is exactly one positive PID.
 static pid_t parse_pid(const char *text) {
     if (text[0] < '1' || text[0] > '9') {
@@ -103,38 +87,6 @@ static pid_t parse_pid(const char *text) {
     long value = strtol(text, &end, 10);
     return errno != 0 || *end != '\0' || value > INT_MAX ? -1 : (pid_t)value;
 }
-#endif
-
-#if defined(__APPLE__)
-// Independent of the app's addon worker pool; preserves the same exact kernel birth marker.
-static int print_process_row(const char *text) {
-    pid_t pid = parse_pid(text);
-    if (pid < 0) {
-        return EXIT_USAGE;
-    }
-    int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, pid};
-    struct kinfo_proc row;
-    size_t size = sizeof row;
-    if (sysctl(mib, 4, &row, &size, NULL, 0) != 0) {
-        return EXIT_BOOTSTRAP;
-    }
-    if (size == 0) {
-        return write_all(1, "absent\n", 7) == 0 ? 0 : EXIT_BOOTSTRAP;
-    }
-    if (size != sizeof row || row.kp_proc.p_pid != pid) {
-        return EXIT_BOOTSTRAP;
-    }
-    char frame[128];
-    int length = snprintf(frame, sizeof frame, "%ld %ld %ld %lld %lld\n", (long)pid,
-                          (long)row.kp_eproc.e_ppid, (long)row.kp_eproc.e_pgid,
-                          (long long)row.kp_proc.p_starttime.tv_sec,
-                          (long long)row.kp_proc.p_starttime.tv_usec);
-    return length > 0 && (size_t)length < sizeof frame &&
-                   write_all(1, frame, (size_t)length) == 0
-               ? 0
-               : EXIT_BOOTSTRAP;
-}
-#endif
 
 // Strict decimal: no sign, whitespace or leading zero, and never above `max`.
 static int parse_ms(const char *text, unsigned max, unsigned *out) {
@@ -166,7 +118,6 @@ static int set_cloexec(int fd, int enabled) {
     return fcntl(fd, F_SETFD, flags);
 }
 
-#if defined(__linux__)
 #ifndef CLOSE_RANGE_CLOEXEC
 #define CLOSE_RANGE_CLOEXEC (1U << 2)
 #endif
@@ -241,6 +192,47 @@ static int cloexec_inherited_fds(void) {
     return failed ? -1 : 0;
 }
 
+// execvp without its two surprises: it reads an empty or relative PATH entry as a folder under the
+// current one, where a repository could plant a CLI's name, and hands an unrecognized file to
+// /bin/sh. Returns only on failure, with errno set.
+static void exec_command(char *argv[]) {
+    const char *name = argv[0];
+    if (name[0] == '\0') {
+        errno = ENOENT;
+        return;
+    }
+    if (strchr(name, '/') != NULL) {
+        execve(name, argv, environ);
+        return;
+    }
+    const char *entry = getenv("PATH");
+    if (entry == NULL) {
+        entry = "/usr/bin:/bin";
+    }
+    int denied = 0;
+    for (;;) {
+        size_t length = strcspn(entry, ":");
+        char path[PATH_MAX];
+        if (entry[0] == '/' && length < sizeof path) {
+            int written = snprintf(path, sizeof path, "%.*s/%s", (int)length, entry, name);
+            if (written > 0 && (size_t)written < sizeof path) {
+                execve(path, argv, environ);
+                if (errno == EACCES) {
+                    denied = 1;
+                } else if (errno != ENOENT && errno != ENOTDIR && errno != ESTALE &&
+                           errno != ENODEV && errno != ETIMEDOUT) {
+                    return;
+                }
+            }
+        }
+        if (entry[length] == '\0') {
+            break;
+        }
+        entry += length + 1;
+    }
+    errno = denied ? EACCES : ENOENT;
+}
+
 // Fails closed: an unproven cleanup or a malformed NODE_CHANNEL_FD never execs.
 static int exec_without_inherited_fds(char *argv[]) {
     const char *channel = getenv("NODE_CHANNEL_FD");
@@ -256,11 +248,10 @@ static int exec_without_inherited_fds(char *argv[]) {
         fputs("orca-provider-exec: could not close inherited descriptors\n", stderr);
         return EXIT_BOOTSTRAP;
     }
-    execvp(argv[0], argv);
+    exec_command(argv);
     fprintf(stderr, "orca-provider-exec: exec %s failed: %s\n", argv[0], strerror(errno));
     return EXIT_EXEC_FAILED;
 }
-#endif
 
 static void reap_watcher(void) {
     if (watcher_pid <= 0) {
@@ -293,15 +284,12 @@ static _Noreturn void fail(int code) {
 enum watcher_phase { WATCH_IDLE, WATCH_STDIN_GRACE, WATCH_TERM_GRACE, WATCH_REAP };
 enum { WATCH_LINE_MAX = 32, WATCH_READ_MAX = 256, WATCH_POLL_MS = 25, WATCH_REAP_MS = 1500 };
 enum { TREE_SWEEP_INTERVAL_MS = 100, TREE_SWEEP_MAX_INTERVAL_MS = 1000 };
-// A sweep result: the tree can't be proven empty on this host at all (no pidfd or audit-token
-// signal, a gone or replaced subreaper, a foreign /proc), so once the CLI group is gone the stop
+// A sweep result: the tree can't be proven empty on this host at all (no pidfd signal,
+// a gone or replaced subreaper, a foreign /proc), so once the CLI group is gone the stop
 // ends unverified at once rather than waiting out its deadlines.
 enum { TREE_UNPROVABLE = -2 };
 // reaper_start before it is known: never provable, or not read yet (a startup read failed).
 enum { REAPER_UNPROVEN = -1, REAPER_START_UNREAD = -2 };
-// Inherited by every tool the CLI starts, so one reparented to launchd is still found on macOS.
-#define TREE_TAG_NAME "ORCA_PROVIDER_TREE"
-enum { TREE_NONCE_BYTES = 16 };
 
 // Exact process identities kept sorted, so each lookup is a binary search.
 struct identity {
@@ -324,7 +312,6 @@ struct watcher {
     long long reaper_start;
     int reaper_fd;
     long long leader_start;
-    char tree_tag[64];
     long long next_sweep_ns;
     int swept_group_gone;
     // Exact identities already sent TERM, so each gets it once and none is skipped.
@@ -411,34 +398,6 @@ static void identity_insert(struct identity_set *set, pid_t pid, long long start
     set->sorted = set->count;
 }
 
-#if defined(__APPLE__)
-static int compare_identities(const void *a, const void *b) {
-    const struct identity *right = b;
-    return compare_identity(((const struct identity *)a)->pid, ((const struct identity *)a)->start,
-        right);
-}
-
-// Batched inserts, so identities arriving out of order cost one sort rather than a shift each.
-static void identity_append(struct identity_set *set, pid_t pid, long long start) {
-    set->items[set->count++] = (struct identity){.pid = pid, .start = start};
-}
-
-static void identity_settle(struct identity_set *set) {
-    if (set->sorted == set->count) {
-        return;
-    }
-    qsort(set->items, set->count, sizeof *set->items, compare_identities);
-    size_t kept = 0;
-    for (size_t i = 0; i < set->count; i++) {
-        if (kept == 0 || compare_identities(&set->items[kept - 1], &set->items[i]) != 0) {
-            set->items[kept++] = set->items[i];
-        }
-    }
-    set->count = kept;
-    set->sorted = kept;
-}
-#endif
-
 struct proc_row {
     pid_t pid;
     pid_t ppid;
@@ -449,148 +408,62 @@ struct proc_row {
     int stale;
 };
 
-#if defined(__APPLE__)
-static long long kinfo_start(const struct kinfo_proc *k) {
-    return (long long)k->kp_proc.p_starttime.tv_sec * 1000000LL +
-           (long long)k->kp_proc.p_starttime.tv_usec;
-}
-
-// Attaching a debugger reparents its target to it, and the PID it was born to is kept aside but
-// never updated. That PID is the parent only while it holds a process no younger than the target;
-// otherwise the parent is gone and the target counts as launchd's, as a detach would make it.
-static pid_t traced_parent(const struct kinfo_proc *k) {
-    pid_t birth = k->kp_proc.p_oppid;
-    int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, birth};
-    struct kinfo_proc parent;
-    size_t size = sizeof parent;
-    if (birth > 1 && sysctl(mib, 4, &parent, &size, NULL, 0) == 0 && size == sizeof parent &&
-            parent.kp_proc.p_pid == birth && parent.kp_proc.p_stat != SZOMB &&
-            kinfo_start(&parent) <= kinfo_start(k)) {
-        return birth;
-    }
-    return 1;
-}
-
-static void row_from_kinfo(const struct kinfo_proc *k, struct proc_row *row) {
-    row->pid = k->kp_proc.p_pid;
-    row->ppid = k->kp_proc.p_flag & P_TRACED ? traced_parent(k) : k->kp_eproc.e_ppid;
-    row->pgid = k->kp_eproc.e_pgid;
-    row->uid = k->kp_eproc.e_ucred.cr_uid;
-    row->start = kinfo_start(k);
-    row->zombie = k->kp_proc.p_stat == SZOMB;
-    row->stale = 0;
-}
-
-static int read_row(pid_t pid, struct proc_row *row) {
-    int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, pid};
-    struct kinfo_proc k;
-    size_t size = sizeof k;
-    if (sysctl(mib, 4, &k, &size, NULL, 0) != 0) {
+// Reads the next space-separated field as a decimal within [min, max].
+static int next_number(const char **cursor, long long min, long long max, long long *out) {
+    char *end;
+    errno = 0;
+    long long value = strtoll(*cursor, &end, 10);
+    if (errno != 0 || end == *cursor || *end != ' ' || value < min || value > max) {
         return -1;
     }
-    if (size == 0) {
-        return 0;
-    }
-    if (size != sizeof k || k.kp_proc.p_pid != pid) {
-        return -1;
-    }
-    row_from_kinfo(&k, row);
-    return 1;
-}
-
-static struct proc_row *read_table(size_t *count) {
-    int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0};
-    for (int attempt = 0; attempt < 4; attempt++) {
-        size_t size = 0;
-        if (sysctl(mib, 4, NULL, &size, NULL, 0) != 0) {
-            return NULL;
-        }
-        size += size / 4 + sizeof(struct kinfo_proc) * 16;
-        struct kinfo_proc *procs = malloc(size);
-        if (procs == NULL) {
-            return NULL;
-        }
-        if (sysctl(mib, 4, procs, &size, NULL, 0) != 0) {
-            free(procs);
-            if (errno == ENOMEM) {
-                continue;
-            }
-            return NULL;
-        }
-        size_t n = size / sizeof *procs;
-        struct proc_row *rows = malloc((n > 0 ? n : 1) * sizeof *rows);
-        if (rows != NULL) {
-            for (size_t i = 0; i < n; i++) {
-                row_from_kinfo(&procs[i], &rows[i]);
-            }
-            *count = n;
-        }
-        free(procs);
-        return rows;
-    }
-    return NULL;
-}
-
-// launchd names the job a process runs in, and LaunchServices runs every app as a job of its own,
-// so an app a tool opened (open -a) inherits the tag yet names an app job. The watcher's own job is
-// excluded so a tool that inherited Orca's app job name is still reaped.
-#define XPC_SERVICE_ENTRY "XPC_SERVICE_NAME="
-#define XPC_APP_SERVICE_ENTRY XPC_SERVICE_ENTRY "application."
-
-// Points *entry at the strings the process was exec'd with (path, arguments, environment, kernel
-// entries), NUL-separated up to *end and valid until the next read. 0 read, -1 unreadable right now.
-// Setting process.title overwrites the arguments in place, so argc can't find where the environment
-// starts. Callers match whole strings anywhere: a tag is random, so only its own tree could pass it
-// as an argument.
-static int read_exec_strings(pid_t pid, const char **entry, const char **end) {
-    static char *args;
-    static size_t args_max;
-    if (args == NULL) {
-        int max_mib[] = {CTL_KERN, KERN_ARGMAX};
-        int max = 0;
-        size_t max_size = sizeof max;
-        if (sysctl(max_mib, 2, &max, &max_size, NULL, 0) != 0 || max <= 0 ||
-                (args = malloc((size_t)max)) == NULL) {
-            return -1;
-        }
-        args_max = (size_t)max;
-    }
-    int mib[] = {CTL_KERN, KERN_PROCARGS2, pid};
-    size_t size = args_max;
-    if (sysctl(mib, 3, args, &size, NULL, 0) != 0 || size < sizeof(int)) {
-        return -1;
-    }
-    *entry = args + sizeof(int);
-    *end = args + size;
+    *cursor = end;
+    *out = value;
     return 0;
 }
 
-// 1 tagged, 0 read in full without the tag or as another app's job, -1 unreadable right now.
-// Unreadable means not provably ours.
-static int carries_tree_tag(pid_t pid, const char *tag) {
-    const char *own_service = getenv("XPC_SERVICE_NAME");
-    const char *p;
-    const char *end;
-    if (read_exec_strings(pid, &p, &end) != 0) {
+// Skips decimal fields without reading their values, which old kernels can report out of range.
+static int skip_numbers(const char **cursor, int count) {
+    for (int i = 0; i < count; i++) {
+        const char *digits = *cursor + strspn(*cursor, " ");
+        digits += *digits == '-';
+        size_t length = strspn(digits, "0123456789");
+        if (length == 0 || digits[length] != ' ') {
+            return -1;
+        }
+        *cursor = digits + length;
+    }
+    return 0;
+}
+
+// Reads the fields after comm in /proc/<pid>/stat; proc(5) numbers the state as 3.
+static int parse_stat_fields(const char *cursor, struct proc_row *row) {
+    cursor += strspn(cursor, " ");
+    char state = *cursor;
+    if ((state < 'A' || state > 'Z') && (state < 'a' || state > 'z')) {
         return -1;
     }
-    size_t tag_length = strlen(tag);
-    int tagged = 0;
-    for (size_t length; p < end; p += length + 1) {
-        length = strnlen(p, (size_t)(end - p));
-        if (length == tag_length && memcmp(p, tag, tag_length) == 0) {
-            tagged = 1;
-        } else if (length >= sizeof XPC_APP_SERVICE_ENTRY - 1 &&
-                   memcmp(p, XPC_APP_SERVICE_ENTRY, sizeof XPC_APP_SERVICE_ENTRY - 1) == 0 &&
-                   (own_service == NULL ||
-                    length != sizeof XPC_SERVICE_ENTRY - 1 + strlen(own_service) ||
-                    memcmp(p + sizeof XPC_SERVICE_ENTRY - 1, own_service, strlen(own_service)) != 0)) {
-            return 0;
-        }
+    cursor++;
+    long long ppid;
+    long long pgid;
+    long long threads;
+    long long start;
+    // An exiting process has the process group -1.
+    if (next_number(&cursor, 0, INT_MAX, &ppid) != 0 ||
+            next_number(&cursor, -1, INT_MAX, &pgid) != 0) {
+        return -1;
     }
-    return tagged;
+    if (skip_numbers(&cursor, 14) != 0 || next_number(&cursor, 0, LLONG_MAX, &threads) != 0 ||
+            skip_numbers(&cursor, 1) != 0 || next_number(&cursor, 0, LLONG_MAX, &start) != 0) {
+        return -1;
+    }
+    row->ppid = (pid_t)ppid;
+    row->pgid = (pid_t)pgid;
+    row->start = start;
+    // A main thread that called pthread_exit shows Z while its other threads still run.
+    row->zombie = (state == 'Z' || state == 'X') && threads <= 1;
+    return 0;
 }
-#elif defined(__linux__)
+
 static int read_row(pid_t pid, struct proc_row *row) {
     char path[32];
     snprintf(path, sizeof path, "/proc/%ld/stat", (long)pid);
@@ -615,24 +488,11 @@ static int read_row(pid_t pid, struct proc_row *row) {
     buf[got] = '\0';
     // comm may hold spaces or parens; the fields after the last ')' are fixed.
     const char *fields = strrchr(buf, ')');
-    char state;
-    int ppid;
-    int pgid;
-    long threads;
-    unsigned long long start;
-    if (fields == NULL ||
-            sscanf(fields + 1,
-                " %c %d %d %*d %*d %*d %*u %*u %*u %*u %*u %*u %*u %*d %*d %*d %*d %ld %*d %llu",
-                &state, &ppid, &pgid, &threads, &start) != 5) {
+    if (fields == NULL || parse_stat_fields(fields + 1, row) != 0) {
         return -1;
     }
     row->pid = pid;
-    row->ppid = ppid;
-    row->pgid = pgid;
     row->uid = 0;
-    row->start = (long long)start;
-    // A main thread that called pthread_exit shows Z while its other threads still run.
-    row->zombie = (state == 'Z' || state == 'X') && threads <= 1;
     row->stale = 0;
     return 1;
 }
@@ -767,6 +627,31 @@ static int append_pid(pid_t **pids, size_t *n, size_t *capacity, long pid) {
     return 0;
 }
 
+// Reads the next PID of a space-separated list. 1 read, 0 end, -1 malformed or unreadable.
+static int next_pid(FILE *list, long *pid) {
+    long value = 0;
+    int digits = 0;
+    int c;
+    while ((c = getc(list)) != EOF) {
+        if (c >= '0' && c <= '9') {
+            if (value > (INT_MAX - (c - '0')) / 10) {
+                return -1;
+            }
+            value = value * 10 + (c - '0');
+            digits = 1;
+        } else if (c != ' ' && c != '\n') {
+            return -1;
+        } else if (digits) {
+            break;
+        }
+    }
+    if (ferror(list)) {
+        return -1;
+    }
+    *pid = value;
+    return digits;
+}
+
 // Appends the children of each of pid's threads. 0 read (or pid gone), 1 a list was hidden,
 // -1 failed.
 static int append_children(pid_t pid, pid_t **pids, size_t *n, size_t *capacity) {
@@ -794,12 +679,14 @@ static int append_children(pid_t pid, pid_t **pids, size_t *n, size_t *capacity)
             continue;
         }
         long child;
-        while (result >= 0 && fscanf(children, "%ld", &child) == 1) {
+        int got;
+        while ((got = next_pid(children, &child)) == 1) {
             if (append_pid(pids, n, capacity, child) != 0) {
-                result = -1;
+                got = -1;
+                break;
             }
         }
-        if (ferror(children)) {
+        if (got < 0) {
             result = -1;
         }
         fclose(children);
@@ -818,10 +705,12 @@ static struct proc_row *read_tree_table(pid_t reaper, size_t *count, int *no_lis
     table_has_hidden_row = 0;
     char path[64];
     snprintf(path, sizeof path, "/proc/%ld/task/%ld/children", (long)reaper, (long)reaper);
-    if (access(path, R_OK) != 0) {
+    int lists = open(path, O_RDONLY | O_CLOEXEC);
+    if (lists < 0) {
         *no_lists = errno == ENOENT;
         return NULL;
     }
+    close(lists);
     pid_t *pids = NULL;
     size_t n = 0;
     size_t capacity = 0;
@@ -862,9 +751,7 @@ static struct proc_row *read_tree_table(pid_t reaper, size_t *count, int *no_lis
     *count = kept;
     return rows;
 }
-#endif
 
-#if defined(__APPLE__) || defined(__linux__)
 static int compare_row_pid(const void *a, const void *b) {
     pid_t left = ((const struct proc_row *)a)->pid;
     pid_t right = ((const struct proc_row *)b)->pid;
@@ -877,9 +764,7 @@ static const struct proc_row *find_row(const struct proc_row *rows, size_t n, pi
 }
 
 // Tools can setsid away from the CLI group, so its whole tree is read before any signal.
-// Linux anchors at the subreaper, which adopts orphans. macOS anchors at the live leader and at
-// launchd orphans that carry the tag or share a session with a member: a session holds only
-// descendants of the member that created it, and its id is never reissued while it exists.
+// It is anchored at the subreaper, which adopts orphans.
 struct tree_scan {
     struct proc_row *rows;
     size_t n;
@@ -889,22 +774,6 @@ struct tree_scan {
     // A candidate whose tag couldn't be read might be a member, so absence can't be proven.
     int doubt;
 };
-
-#if defined(__APPLE__)
-// Only a full read without the tag is cached per identity (most launchd orphans are unrelated).
-// A tagged process is read again each sweep, so one that execs without the tag drops out, and a
-// failed read (-1) is retried and leaves the sweep in doubt.
-static int tagged_once(struct watcher *w, const struct proc_row *row) {
-    if (identity_find(&w->untagged, row->pid, row->start) != NULL) {
-        return 0;
-    }
-    int tagged = carries_tree_tag(row->pid, w->tree_tag);
-    if (tagged == 0 && identity_reserve(&w->untagged)) {
-        identity_append(&w->untagged, row->pid, row->start);
-    }
-    return tagged;
-}
-#endif
 
 // The row's process still holds that PID, so whatever was read about it since the row is its own.
 static int same_identity(const struct proc_row *row) {
@@ -918,7 +787,6 @@ static int tree_member(unsigned char state) {
     return state == TREE_ANCESTRY || state == TREE_TAGGED;
 }
 
-#if defined(__linux__)
 // Resolved once along each ancestor chain; a row is a member if its chain reaches the subreaper.
 // A stale row is neither a member nor a parent.
 static int resolve_members(struct watcher *w, struct tree_scan *scan) {
@@ -953,213 +821,6 @@ static int resolve_members(struct watcher *w, struct tree_scan *scan) {
     }
     return 0;
 }
-#else
-#define NO_TOP SIZE_MAX
-#define UNRESOLVED_TOP (SIZE_MAX - 1)
-
-// A launchd orphan that may head part of the tree, keyed by its session.
-struct session_root {
-    pid_t sid;
-    size_t row;
-    int opened;
-};
-
-struct launchd_tree {
-    size_t *top;
-    size_t *start;
-    size_t *order;
-    size_t *queue;
-    size_t queued;
-    struct session_root *roots;
-    size_t root_count;
-};
-
-static int compare_session_root(const void *a, const void *b) {
-    pid_t left = ((const struct session_root *)a)->sid;
-    pid_t right = ((const struct session_root *)b)->sid;
-    return (left > right) - (left < right);
-}
-
-// A row's top is its nearest ancestor, or itself, that is a child of the live leader or of launchd;
-// rows under a top take its kind. Memoised, so the table is walked once.
-static size_t row_top(struct watcher *w, struct tree_scan *scan, size_t *top, size_t i) {
-    pid_t self = getpid();
-    size_t depth = 0;
-    size_t at = i;
-    size_t found = NO_TOP;
-    while (top[at] == UNRESOLVED_TOP && depth < scan->n) {
-        scan->chain[depth++] = at;
-        const struct proc_row *row = &scan->rows[at];
-        if (row->stale || row->pid == self || row->pid == w->reaper || row->pid <= 1) {
-            break;
-        }
-        if ((scan->leader_alive && row->ppid == w->group) || row->ppid == 1) {
-            found = at;
-            break;
-        }
-        const struct proc_row *parent = find_row(scan->rows, scan->n, row->ppid);
-        if (parent == NULL) {
-            break;
-        }
-        at = (size_t)(parent - scan->rows);
-    }
-    if (top[at] != UNRESOLVED_TOP) {
-        found = top[at];
-    }
-    for (size_t d = 0; d < depth; d++) {
-        top[scan->chain[d]] = found;
-    }
-    return found;
-}
-
-// The first root in sid's run, which carries the run's opened flag, or root_count if there is none.
-static size_t session_first(const struct launchd_tree *t, pid_t sid) {
-    size_t low = 0;
-    size_t high = t->root_count;
-    while (low < high) {
-        size_t mid = low + (high - low) / 2;
-        if (t->roots[mid].sid < sid) {
-            low = mid + 1;
-        } else {
-            high = mid;
-        }
-    }
-    return low < t->root_count && t->roots[low].sid == sid ? low : t->root_count;
-}
-
-static int session_unopened(const struct launchd_tree *t, pid_t sid) {
-    size_t first = session_first(t, sid);
-    return first < t->root_count && !t->roots[first].opened;
-}
-
-// Admits every launchd orphan in a session a member holds, the first time that session is seen.
-// Only a session read between two identity checks of a member is that member's session.
-static void open_session(struct tree_scan *scan, struct launchd_tree *t, pid_t sid) {
-    size_t low = session_first(t, sid);
-    if (low == t->root_count || t->roots[low].opened) {
-        return;
-    }
-    t->roots[low].opened = 1;
-    for (size_t k = low; k < t->root_count && t->roots[k].sid == sid; k++) {
-        size_t row = t->roots[k].row;
-        if (scan->state[row] == TREE_OUTSIDE) {
-            // A root that changed identity is left out, as a reused PID proves nothing.
-            scan->state[row] = same_identity(&scan->rows[row]) ? TREE_ANCESTRY : TREE_UNKNOWN;
-            if (scan->state[row] == TREE_ANCESTRY) {
-                t->queue[t->queued++] = row;
-            } else {
-                scan->doubt = 1;
-            }
-        }
-    }
-}
-
-// Admits rows top by top: the leader's children, then each launchd orphan in a member's session,
-// whose members may open further sessions; tops left over are admitted only by the tag or an
-// earlier proof, which never vouch for their session. Each row and each session is visited once.
-static int resolve_members(struct watcher *w, struct tree_scan *scan) {
-    size_t n = scan->n;
-    size_t slots = n > 0 ? n : 1;
-    struct launchd_tree t = {
-        .top = malloc(slots * sizeof *t.top),
-        .start = calloc(n + 1, sizeof *t.start),
-        .order = malloc(slots * sizeof *t.order),
-        .queue = malloc(slots * sizeof *t.queue),
-        .roots = malloc(slots * sizeof *t.roots),
-    };
-    int result = -1;
-    if (t.top == NULL || t.start == NULL || t.order == NULL || t.queue == NULL || t.roots == NULL) {
-        goto done;
-    }
-    for (size_t i = 0; i < n; i++) {
-        t.top[i] = UNRESOLVED_TOP;
-        scan->state[i] = TREE_OUTSIDE;
-    }
-    for (size_t i = 0; i < n; i++) {
-        size_t top = row_top(w, scan, t.top, i);
-        if (top != NO_TOP) {
-            t.start[top + 1]++;
-        }
-    }
-    for (size_t i = 0; i < n; i++) {
-        t.start[i + 1] += t.start[i];
-    }
-    // order lists each top's rows contiguously; queue serves as the fill cursor until it is used.
-    memcpy(t.queue, t.start, n * sizeof *t.queue);
-    for (size_t i = 0; i < n; i++) {
-        if (t.top[i] != NO_TOP) {
-            t.order[t.queue[t.top[i]]++] = i;
-        }
-    }
-    for (size_t i = 0; i < n; i++) {
-        const struct proc_row *row = &scan->rows[i];
-        if (t.top[i] != i) {
-            continue;
-        }
-        if (scan->leader_alive && row->ppid == w->group) {
-            scan->state[i] = TREE_ANCESTRY;
-            t.queue[t.queued++] = i;
-        } else if (row->uid == geteuid() && row->start >= w->leader_start && !row->zombie) {
-            pid_t sid = getsid(row->pid);
-            t.roots[t.root_count++] = (struct session_root){.sid = sid > 0 ? sid : 0, .row = i};
-        }
-    }
-    qsort(t.roots, t.root_count, sizeof *t.roots, compare_session_root);
-    open_session(scan, &t, w->group);
-    for (size_t head = 0; head < t.queued; head++) {
-        size_t top = t.queue[head];
-        for (size_t k = t.start[top]; k < t.start[top + 1]; k++) {
-            size_t i = t.order[k];
-            const struct proc_row *row = &scan->rows[i];
-            scan->state[i] = TREE_ANCESTRY;
-            if (row->zombie) {
-                continue;
-            }
-            pid_t sid = getsid(row->pid);
-            if (sid > 0 && session_unopened(&t, sid) && same_identity(row)) {
-                open_session(scan, &t, sid);
-            }
-        }
-    }
-    for (size_t k = 0; k < t.root_count; k++) {
-        size_t top = t.roots[k].row;
-        const struct proc_row *row = &scan->rows[top];
-        if (scan->state[top] != TREE_OUTSIDE) {
-            continue;
-        }
-        // A member an earlier sweep proved vouches for its later children, though not its session.
-        int tagged = identity_find(&w->known, row->pid, row->start) != NULL ? 1 : tagged_once(w, row);
-        if (tagged < 0) {
-            scan->doubt = 1;
-        }
-        if (tagged != 1) {
-            continue;
-        }
-        if (!same_identity(row)) {
-            // It may have forked a child after the table was read and exited since.
-            scan->doubt = 1;
-            continue;
-        }
-        for (size_t j = t.start[top]; j < t.start[top + 1]; j++) {
-            scan->state[t.order[j]] = TREE_TAGGED;
-        }
-    }
-    for (size_t i = 0; i < n; i++) {
-        if (scan->state[i] == TREE_UNKNOWN) {
-            scan->state[i] = TREE_OUTSIDE;
-        }
-    }
-    identity_settle(&w->untagged);
-    result = 0;
-done:
-    free(t.top);
-    free(t.start);
-    free(t.order);
-    free(t.queue);
-    free(t.roots);
-    return result;
-}
-#endif
 
 // Rows are read one by one, so a parent link holds only if both ends are unchanged after every row
 // was read; a member whose identity or parent changed is dropped and the tree re-resolved.
@@ -1187,7 +848,6 @@ static int drop_stale_members(struct tree_scan *scan, const struct proc_row *lea
     return dropped;
 }
 
-#if defined(__linux__)
 // Older glibc headers lack the numbers; both are the same on every architecture Orca builds.
 #if !defined(SYS_pidfd_open)
 #define SYS_pidfd_open 434
@@ -1198,19 +858,16 @@ static int drop_stale_members(struct tree_scan *scan, const struct proc_row *lea
 #if !defined(CLOCK_BOOTTIME)
 #define CLOCK_BOOTTIME 7
 #endif
-#endif
 
 // Returns whether the member may still be alive. The kernel handle is taken before the start-time
-// check, so the signal reaches that process or none: a pidfd on Linux, an audit token (which
-// carries the PID version) on macOS. A member whose handle is refused is never signalled, and
-// counts as alive unless it is gone.
+// check, so the signal reaches that process or none. A member whose handle is refused is never
+// signalled, and counts as alive unless it is gone.
 static int signal_member(struct proc_row *row, int signal_number, int *sent) {
     *sent = 0;
     // A probe needs no signalling handle; the start-time check alone decides liveness.
     if (signal_number == 0) {
         return same_identity(row);
     }
-#if defined(__linux__)
     int fd = (int)syscall(SYS_pidfd_open, row->pid, 0);
     if (fd < 0) {
         return errno != ESRCH && same_identity(row);
@@ -1221,23 +878,6 @@ static int signal_member(struct proc_row *row, int signal_number, int *sent) {
     }
     close(fd);
     return alive;
-#else
-    mach_port_t name = MACH_PORT_NULL;
-    audit_token_t token;
-    mach_msg_type_number_t count = TASK_AUDIT_TOKEN_COUNT;
-    // val[5] is the PID and val[7] its version (audit_token_to_pid without linking libbsm).
-    int held = task_name_for_pid(mach_task_self(), row->pid, &name) == KERN_SUCCESS;
-    held = held && task_info(name, TASK_AUDIT_TOKEN, (task_info_t)&token, &count) == KERN_SUCCESS &&
-           (pid_t)token.val[5] == row->pid;
-    if (name != MACH_PORT_NULL) {
-        mach_port_deallocate(mach_task_self(), name);
-    }
-    int alive = same_identity(row);
-    if (alive && held && signal_number != 0 && proc_signal_with_audittoken != NULL) {
-        *sent = proc_signal_with_audittoken(&token, signal_number) == 0;
-    }
-    return alive;
-#endif
 }
 
 static int already_termed(const struct watcher *w, const struct proc_row *row) {
@@ -1308,11 +948,6 @@ static int signal_unseen_known(struct watcher *w, int signal_number, int *doubt)
             if (deliver_to_known(w, &row, signal_number)) {
                 live++;
             } else if (member_gone(&row)) {
-#if defined(__APPLE__)
-                // Gone since the table was read, so a child it forked meanwhile isn't in it. On Linux
-                // such a child is the subreaper's, which the absence proof reads.
-                *doubt = 1;
-#endif
                 continue;
             } else {
                 *doubt = 1;
@@ -1336,7 +971,6 @@ static int probe_known_members(struct watcher *w, int signal_number) {
     return live;
 }
 
-#if defined(__linux__)
 // Without the subreaper no new member can be proven, but those proven earlier still are the chat's,
 // so they keep getting signals through their own handles until they are gone.
 static int anchor_lost(struct watcher *w, int signal_number) {
@@ -1352,13 +986,11 @@ static int anchor_lost(struct watcher *w, int signal_number) {
     }
     return live > 0 ? live : doubt ? -1 : TREE_UNPROVABLE;
 }
-#endif
 
 // Signals each live descendant once through its kernel handle. Returns how many were alive, or -1
 // when the tree could not be read, its anchor is unproven, or a member vanished mid-sweep.
 static int sweep_once(struct watcher *w, int signal_number) {
     struct tree_scan scan = {0};
-#if defined(__linux__)
     // procfs start times are boot-clock ticks: a row whose tick has not ended before the scan
     // could share it with a replacement at the same PID, so it is left for a later sweep.
     struct timespec boot;
@@ -1388,20 +1020,11 @@ static int sweep_once(struct watcher *w, int signal_number) {
         }
         w->reaper_start = reaper_row.start;
     }
-#else
-    if (proc_signal_with_audittoken == NULL) {
-        return TREE_UNPROVABLE;
-    }
-#endif
-#if defined(__linux__)
     int no_lists = 0;
     scan.rows = read_tree_table(w->reaper, &scan.n, &no_lists);
     if (no_lists) {
         scan.rows = read_table(&scan.n);
     }
-#else
-    scan.rows = read_table(&scan.n);
-#endif
     if (scan.rows == NULL) {
         return -1;
     }
@@ -1413,7 +1036,6 @@ static int sweep_once(struct watcher *w, int signal_number) {
     if (scan.state == NULL || scan.chain == NULL) {
         goto done;
     }
-#if defined(__linux__)
     // Orphans are adopted by this exact subreaper; any other process at its PID anchors nothing.
     const struct proc_row *reaper = find_row(scan.rows, scan.n, w->reaper);
     // A reaper gone or replaced can't come back; a failed identity read can be retried.
@@ -1424,10 +1046,8 @@ static int sweep_once(struct watcher *w, int signal_number) {
     if (!same_identity(reaper)) {
         goto done;
     }
-#endif
     const struct proc_row *leader = find_row(scan.rows, scan.n, w->group);
     scan.leader_alive = leader != NULL && !leader->zombie && leader->start == w->leader_start;
-#if defined(__linux__)
     // A hidden row this watcher can signal might be a member, so the scan can't prove absence.
     // Checked around each table read: the mount's options can change while the chat runs.
     int namespace_after = procfs_in_own_namespace();
@@ -1437,9 +1057,6 @@ static int sweep_once(struct watcher *w, int signal_number) {
     }
     int hidden = table_has_hidden_row || hidden_before || procfs_hides_processes();
     int dropped = 0;
-#else
-    int dropped = 0;
-#endif
     for (;;) {
         if (resolve_members(w, &scan) != 0) {
             goto done;
@@ -1467,21 +1084,17 @@ static int sweep_once(struct watcher *w, int signal_number) {
             }
             // Remembered too, so one that later leaves the group and its session is still the chat's.
             int settled = 1;
-#if defined(__linux__)
             settled = row->start < scan_tick;
-#endif
             if (settled && identity_reserve(&w->known)) {
                 identity_insert(&w->known, row->pid, row->start, 0);
                 seen_member(w, row);
             }
             continue;
         }
-#if defined(__linux__)
         if (row->start >= scan_tick) {
             dropped = 1;
             continue;
         }
-#endif
         if (deliver_to_member(w, row, signal_number)) {
             if (identity_reserve(&w->known)) {
                 identity_insert(&w->known, row->pid, row->start, 0);
@@ -1500,12 +1113,10 @@ static int sweep_once(struct watcher *w, int signal_number) {
     if (dropped && live == 0) {
         live = -1;
     }
-#if defined(__linux__)
     // A hidden process may become visible (after an exec), so hidepid keeps retrying.
     if (hidden && live == 0) {
         live = -1;
     }
-#endif
 done:
     free(scan.rows);
     free(scan.state);
@@ -1516,7 +1127,6 @@ done:
 // The orphans a stop of this CLI's chat would end: jobs its tools left running on their own.
 // Sets *newest to the youngest one's age in seconds, or -1 with none. 0 read, -1 unreadable now,
 // 1 the CLI's tag can't be found, with *newest the CLI's own age, which none of its jobs can exceed.
-#if defined(__linux__)
 static int newest_detached_job(pid_t leader, long long *newest) {
     // Linux cuts comm to 15 characters.
     static const char WRAPPER_COMM[] = "orca-provider-e\n";
@@ -1562,87 +1172,7 @@ static int newest_detached_job(pid_t leader, long long *newest) {
     free(rows);
     return 0;
 }
-#else
-static long long row_age(const struct proc_row *row) {
-    long long age = (long long)time(NULL) - row->start / 1000000LL;
-    return age > 0 ? age : 0;
-}
 
-// A CLI's parent is the wrapper until either exits; an inherited tag alone doesn't prove one.
-// 1 it is, 0 it isn't, -1 unreadable.
-static int started_by_wrapper(const struct proc_row *cli) {
-    int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, cli->ppid};
-    struct kinfo_proc parent;
-    size_t size = sizeof parent;
-    if (sysctl(mib, 4, &parent, &size, NULL, 0) != 0) {
-        return -1;
-    }
-    return size == sizeof parent &&
-           strncmp(parent.kp_proc.p_comm, "orca-provider-exec", MAXCOMLEN) == 0;
-}
-
-// Copies the CLI's own tag. The environment follows the arguments, so its entry is the last one.
-static int read_tree_tag(pid_t leader, char *tag, size_t capacity) {
-    static const char TAG_ENTRY[] = TREE_TAG_NAME "=";
-    const size_t name_length = sizeof TAG_ENTRY - 1;
-    const size_t tag_length = name_length + TREE_NONCE_BYTES * 2;
-    const char *p;
-    const char *end;
-    if (tag_length >= capacity || read_exec_strings(leader, &p, &end) != 0) {
-        return -1;
-    }
-    int found = -1;
-    for (size_t length; p < end; p += length + 1) {
-        length = strnlen(p, (size_t)(end - p));
-        if (length == tag_length && p + length < end && memcmp(p, TAG_ENTRY, name_length) == 0 &&
-                strspn(p + name_length, "0123456789abcdef") == TREE_NONCE_BYTES * 2) {
-            memcpy(tag, p, length + 1);
-            found = 0;
-        }
-    }
-    return found;
-}
-
-static int newest_detached_job(pid_t leader, long long *newest) {
-    *newest = -1;
-    struct proc_row cli;
-    int found = read_row(leader, &cli);
-    if (found != 1) {
-        return found;
-    }
-    int ours = started_by_wrapper(&cli);
-    if (ours != 1) {
-        return ours;
-    }
-    struct watcher w = {.group = leader, .leader_start = cli.start};
-    if (read_tree_tag(leader, w.tree_tag, sizeof w.tree_tag) != 0) {
-        *newest = row_age(&cli);
-        return 1;
-    }
-    struct tree_scan scan = {.leader_alive = 1};
-    scan.rows = read_table(&scan.n);
-    scan.state = malloc(scan.n + 1);
-    scan.chain = malloc((scan.n + 1) * sizeof *scan.chain);
-    int result = -1;
-    if (scan.rows != NULL && scan.state != NULL && scan.chain != NULL) {
-        qsort(scan.rows, scan.n, sizeof *scan.rows, compare_row_pid);
-        result = resolve_members(&w, &scan);
-    }
-    for (size_t i = 0; result == 0 && i < scan.n; i++) {
-        const struct proc_row *row = &scan.rows[i];
-        if (row->ppid == 1 && tree_member(scan.state[i]) && !row->zombie) {
-            long long age = row_age(row);
-            *newest = *newest < 0 || age < *newest ? age : *newest;
-        }
-    }
-    free(scan.rows);
-    free(scan.state);
-    free(scan.chain);
-    return result;
-}
-#endif
-
-#if defined(__linux__)
 // Every live tree process descends from the subreaper, which adopts orphans, so the tree is empty
 // only if its sole child is this watcher. 1 that holds, 0 another child exists or the list is
 // unreadable, -1 the kernel doesn't provide the list.
@@ -1654,21 +1184,20 @@ static int reaper_has_only_watcher(const struct watcher *w) {
         return errno == ENOENT ? -1 : 0;
     }
     long child;
+    int got;
     int only_watcher = 1;
-    while (fscanf(children, "%ld", &child) == 1) {
+    while ((got = next_pid(children, &child)) == 1) {
         if (child != (long)getpid()) {
             only_watcher = 0;
         }
     }
-    if (ferror(children)) {
+    if (got < 0) {
         only_watcher = 0;
     }
     fclose(children);
     return only_watcher;
 }
-#endif
 
-#if defined(__linux__)
 // The subreaper adopts every orphan, so once the CLI group is gone a child list holding only this
 // watcher proves the tree empty without a host-wide read. New children join the list's tail, so a
 // read showing only this watcher can't have skipped a live one.
@@ -1680,21 +1209,15 @@ static int tree_proven_empty(const struct watcher *w) {
     }
     return poll(&anchor, 1, 0) == 0 && procfs_in_own_namespace() == 1;
 }
-#endif
 
 // /proc is read one row at a time, so on Linux two empty scans in a row, and the subreaper having
 // no child but this watcher, prove the tree gone.
 // group_gone is the caller's one reading, so a PID reused as a group mid-sweep can't change the proof.
 static int sweep_tree(struct watcher *w, int signal_number, int group_gone) {
-#if defined(__linux__)
     if (group_gone && tree_proven_empty(w)) {
         return 0;
     }
-#else
-    (void)group_gone;
-#endif
     int live = sweep_once(w, signal_number);
-#if defined(__linux__)
     // The second read only serves an absence proof, which needs the CLI group gone.
     if (live == 0 && group_gone) {
         live = sweep_once(w, signal_number);
@@ -1703,17 +1226,8 @@ static int sweep_tree(struct watcher *w, int signal_number, int group_gone) {
     if (live == 0 && group_gone && reaper_has_only_watcher(w) == 0) {
         live = -1;
     }
-#endif
     return live;
 }
-#else
-static int sweep_tree(struct watcher *w, int signal_number, int group_gone) {
-    (void)w;
-    (void)signal_number;
-    (void)group_gone;
-    return 0;
-}
-#endif
 
 // The next whole-table read backs off from 100 ms to 1 s; members or doubt are rechecked sooner.
 static void schedule_next_check(struct watcher *w, long long now_ns, int live) {
@@ -1768,13 +1282,9 @@ static int tree_absent(struct watcher *w, int signal_number) {
     // Known members are rechecked every interval; the whole table is read again only on its own
     // backoff, once none of them is left, or in the last interval before the phase deadline.
     int probed = w->known.count > 0;
-#if defined(__linux__)
     // Probes trust /proc rows too, so an unproven namespace leaves the decision to a full sweep.
     int unproven = probed && procfs_in_own_namespace() != 1;
     probed = probed && !unproven;
-#else
-    int unproven = 0;
-#endif
     int live = probed ? probe_known_members(w, signal_number) : 0;
     int full = unproven || (probed && live == 0) || first_gone || now_ns >= w->next_full_ns ||
                now_ns >= last_chance;
@@ -2112,35 +1622,17 @@ static void restore_signal_actions(void) {
 static _Noreturn void run_leader(struct watcher *watcher, char *command[]) {
     // Only the parent may hold the outcome pipe, so its EOF means the parent is gone.
     close(OUTCOME_FD);
-#if defined(__linux__)
     close(watcher_gone_fd);
-#endif
     if (setsid() < 0 || sigaction(SIGCHLD, &saved_child_action, NULL) != 0 ||
             install_stop_handlers() != 0 || set_cloexec(OWNER_FD, 1) != 0 ||
             set_cloexec(GATE_FD, 1) != 0 || set_cloexec(STATUS_FD, 1) != 0) {
         fail(EXIT_BOOTSTRAP);
     }
     watcher->group = getpid();
-#if defined(__linux__)
     // The parent recorded its own identity before fork; a different parent here is not ours.
     if (getppid() != watcher->reaper) {
         fail(EXIT_BOOTSTRAP);
     }
-#elif defined(__APPLE__)
-    struct proc_row leader_row;
-    if (read_row(watcher->group, &leader_row) != 1) {
-        fail(EXIT_BOOTSTRAP);
-    }
-    watcher->leader_start = leader_row.start;
-    // Random, so no unrelated process can carry it by deriving it from public process data.
-    unsigned char nonce[TREE_NONCE_BYTES];
-    arc4random_buf(nonce, sizeof nonce);
-    int tag_length = snprintf(watcher->tree_tag, sizeof watcher->tree_tag, TREE_TAG_NAME "=");
-    for (size_t i = 0; i < sizeof nonce; i++) {
-        tag_length += snprintf(watcher->tree_tag + tag_length,
-                               sizeof watcher->tree_tag - (size_t)tag_length, "%02x", nonce[i]);
-    }
-#endif
 
     // Stop signals stay blocked from the parent's fork, so the watcher installs its ignores first.
     int started = start_watcher(watcher);
@@ -2182,13 +1674,8 @@ static _Noreturn void run_leader(struct watcher *watcher, char *command[]) {
         fail(EXIT_GATE_CLOSED);
     }
     sigprocmask(SIG_SETMASK, &saved_mask, NULL);
-#if defined(__APPLE__)
-    if (setenv(TREE_TAG_NAME, strchr(watcher->tree_tag, '=') + 1, 1) != 0) {
-        fail(EXIT_BOOTSTRAP);
-    }
-#endif
 
-    execvp(command[0], command);
+    exec_command(command);
     int error = errno;
     signal(SIGPIPE, SIG_IGN);
     length = snprintf(status, sizeof status, "{\"errno\":%d}\n", error);
@@ -2213,13 +1700,11 @@ static int publish_outcome(int status) {
     return written ? 0 : -1;
 }
 
-#if defined(__linux__)
 // Hangup means the watcher exited; on a failed probe it falls to the next reaper instead.
 static int watcher_exited(void) {
     struct pollfd watcher = {.fd = watcher_gone_fd, .events = POLLIN};
     return poll(&watcher, 1, 0) != 0;
 }
-#endif
 
 // Holds nothing the owner reads EOF from: stdio and fds 3-5 now belong to the leader and watcher.
 // Survives stop signals, which the watcher turns into the group stop, and blocks in wait only.
@@ -2260,24 +1745,17 @@ static _Noreturn void await_leader(pid_t leader) {
         }
         if (pid == leader) {
             outcome = publish_outcome(status);
-#if !defined(__linux__)
-            // Only the leader is this pid's child here; init reaps the watcher.
-            break;
-#endif
         }
-#if defined(__linux__)
         // A watcher outliving the leader is adopted here, so its exit is a later wake of this wait.
         if (outcome != 1 && watcher_exited()) {
             while (waitpid(-1, NULL, WNOHANG) > 0) {
             }
             break;
         }
-#endif
     }
     _exit(outcome == 0 ? 0 : outcome < 0 ? EXIT_OUTCOME_LOST : EXIT_BOOTSTRAP);
 }
 
-#if defined(__APPLE__) || defined(__linux__)
 static int print_newest_detached_job(const char *text) {
     pid_t leader = parse_pid(text);
     if (leader < 0) {
@@ -2294,26 +1772,16 @@ static int print_newest_detached_job(const char *text) {
                                        answer == 1 ? "unknown " : "", newest);
     return write_all(1, frame, (size_t)length) == 0 ? 0 : EXIT_BOOTSTRAP;
 }
-#endif
 
 int main(int argc, char *argv[]) {
-#if defined(__APPLE__) || defined(__linux__)
     if (argc == 3 && strcmp(argv[1], "--newest-detached-job") == 0) {
         return print_newest_detached_job(argv[2]);
     }
-#endif
-#if defined(__APPLE__)
-    if (argc == 3 && strcmp(argv[1], "--process-row") == 0) {
-        return print_process_row(argv[2]);
-    }
-#endif
-#if defined(__linux__)
     if (argc >= 4 && strcmp(argv[1], "--exec-without-inherited-fds") == 0) {
         return strcmp(argv[2], "--") == 0 && argv[3][0] != '\0'
                    ? exec_without_inherited_fds(&argv[3])
                    : EXIT_USAGE;
     }
-#endif
     unsigned stdin_end_grace_ms;
     unsigned sigterm_grace_ms;
     // A fixed protocol discriminator rejects mismatched helpers before a CLI can execute.
@@ -2337,10 +1805,8 @@ int main(int argc, char *argv[]) {
             return EXIT_BOOTSTRAP;
         }
     }
-#if defined(__linux__)
     // Drop Electron/Chromium descriptors above INPUT_FD before forking the watcher or execing the CLI.
     close_inherited_fds_from(INPUT_FD + 1);
-#endif
 
     struct watcher watcher = {
         .stdin_end_grace_ms = stdin_end_grace_ms,
@@ -2368,7 +1834,6 @@ int main(int argc, char *argv[]) {
             sigaction(SIGCHLD, &child_default, &saved_child_action) != 0) {
         return EXIT_BOOTSTRAP;
     }
-#if defined(__linux__)
     // Without it the watcher and orphaned descendants would be left to a possibly non-reaping init,
     // so refuse before any CLI starts.
     if (prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) != 0) {
@@ -2395,7 +1860,6 @@ int main(int argc, char *argv[]) {
             watcher.reaper_start = REAPER_START_UNREAD;
         }
     }
-#endif
     // Blocked across fork so a stop signal lands either before it (default action, nothing started)
     // or on the leader's handler or this pid's ignore, never on the defaults in between.
     if (sigprocmask(SIG_BLOCK, &fork_set, &saved_mask) != 0) {
@@ -2408,8 +1872,6 @@ int main(int argc, char *argv[]) {
     if (leader < 0) {
         return EXIT_BOOTSTRAP;
     }
-#if defined(__linux__)
     close(watcher_alive[1]);
-#endif
     await_leader(leader);
 }

@@ -111,16 +111,16 @@ Win32Result GrantAccess(std::u16string path, const std::u16string& sid, DWORD ma
   }
   LocalPtr trusteeSid(rawSid);
 
-  EXPLICIT_ACCESSW access{};
-  access.grfAccessPermissions = mask;
-  access.grfAccessMode = replace ? SET_ACCESS : GRANT_ACCESS;
-  access.grfInheritance = inheritable ? SUB_CONTAINERS_AND_OBJECTS_INHERIT : NO_INHERITANCE;
-  access.Trustee.TrusteeForm = TRUSTEE_IS_SID;
-  access.Trustee.TrusteeType = TRUSTEE_IS_UNKNOWN;
-  access.Trustee.ptstrName = reinterpret_cast<LPWSTR>(rawSid);
+  EXPLICIT_ACCESSW rule{};
+  rule.grfAccessPermissions = mask;
+  rule.grfAccessMode = replace ? SET_ACCESS : GRANT_ACCESS;
+  rule.grfInheritance = inheritable ? SUB_CONTAINERS_AND_OBJECTS_INHERIT : NO_INHERITANCE;
+  rule.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+  rule.Trustee.TrusteeType = TRUSTEE_IS_UNKNOWN;
+  rule.Trustee.ptstrName = reinterpret_cast<LPWSTR>(rawSid);
 
   PACL merged = nullptr;
-  status = SetEntriesInAclW(1, &access, existing, &merged);
+  status = SetEntriesInAclW(1, &rule, existing, &merged);
   if (status != ERROR_SUCCESS) {
     return Fail("SetEntriesInAclW", status);
   }
