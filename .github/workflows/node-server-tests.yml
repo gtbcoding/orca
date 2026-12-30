@@ -202,7 +202,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.changes.outputs.runners || '["ubuntu-22.04","ubuntu-24.04-arm","macos-15","macos-15-intel","windows-2022","windows-11-arm"]') }}
+        os: ${{ fromJSON(needs.changes.outputs.runners || '["ubuntu-22.04","ubuntu-24.04-arm","windows-2022","windows-11-arm"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -214,13 +214,6 @@ jobs:
         native
         src/packages
         src/shared
-      ORCA_INTEL_SERVER_PATHS: |
-        /*
-        !/mobile/
-        !/src/renderer/*
-        /src/renderer/src/
-        !/src/renderer/src/*
-        /src/renderer/src/i18n/
     steps:
       - name: Parallelize Windows checkout
         if: (github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && runner.os == 'Windows'
@@ -248,34 +241,10 @@ jobs:
           & $node.FullName $gyp install --ensure "--devdir=$headers"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "npm_package_config_node_gyp_devdir=$headers" >> $env:GITHUB_ENV
-      - name: Parallelize Intel Mac checkout
-        if: matrix.os == 'macos-15-intel'
-        run: git config --global checkout.workers 0
       - uses: actions/checkout@v6
-        if: matrix.os != 'macos-15-intel'
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
-      # Intel Mac spends up to a minute on checkout. Keep server locales and use the mobile artifact.
-      - uses: actions/checkout@v6
-        if: matrix.os == 'macos-15-intel'
-        with:
-          ref: ${{ inputs.ref }}
-          persist-credentials: false
-          sparse-checkout-cone-mode: ${{ !github.event.repository.private }}
-          sparse-checkout: ${{ github.event.repository.private && env.ORCA_INTEL_SERVER_PATHS || env.ORCA_SERVER_INSTALL_PATHS }}
-      - name: Complete Intel Mac server checkout
-        id: intel-source
-        if: matrix.os == 'macos-15-intel' && !github.event.repository.private
-        background: true
-        shell: bash
-        run: |
-          # This downloads the missing files, so a dropped connection fails it.
-          for attempt in 1 2 3; do
-            git sparse-checkout set --no-cone --stdin <<< "$ORCA_INTEL_SERVER_PATHS" && exit 0
-            sleep $((attempt * 5))
-          done
-          exit 1
       # The launcher needs only Rust, Node built-ins and checked-in files.
       - uses: ./.github/actions/prepare-windows-cli-launcher
         id: windows-cli
@@ -292,15 +261,6 @@ jobs:
           # Template qualification must not wait for large download-cache uploads.
           cache-pnpm-store: ${{ !inputs.disable_cache && !inputs.build_template && runner.os != 'Windows' }}
           cache-pnpm-store-lookup-only: 'true'
-      - name: Seed the xterm build for PR checks
-        if: >-
-          github.event_name == 'schedule' && matrix.os == 'macos-15-intel' && github.ref == 'refs/heads/main' &&
-          !inputs.disable_cache && !inputs.build_template && inputs.ref == ''
-        continue-on-error: true
-        uses: ./.github/actions/prepare-xterm-build
-        with:
-          seed: 'true'
-
       # Design D7 upgrade and rollback: the last Bun orcad, built from a main commit that shipped
       # it, using the current Bun pin beside this checkout's Node slot; hand-over skips once PROTOCOL_VERSION
       # moves past the Bun daemon's. Install its pinned dependencies independently of this checkout.
@@ -349,7 +309,7 @@ jobs:
           node "$RUNNER_TEMP/bun-orcad-source/config/scripts/build-orcad-bun.mjs" --out-dir "$RUNNER_TEMP/bun-orcad"
           echo "slot=$RUNNER_TEMP/bun-orcad" >> "$GITHUB_OUTPUT"
           echo "executable=$(command -v bun)" >> "$GITHUB_OUTPUT"
-      - wait: [early-headers, intel-source]
+      - wait: early-headers
       # The selected Node or node-gyp can be newer than the runner image. Check before building.
       - name: Prepare Windows addon headers
         id: windows-headers
@@ -587,18 +547,13 @@ jobs:
           mkdir -p "out/orcad-rust-bins/$target"
           cp "native/orca-terminal-host/.build/$target/orca-terminal-host$exe" "out/orcad-rust-bins/$target/"
           cp "native/orca-sidecar/.build/$target/orca-sidecar$exe" "out/orcad-rust-bins/$target/"
-          if [ "${{ runner.os }}" = "macOS" ]; then
-            node config/scripts/native-build/macos/build-process-query-macos.mjs --target "$target"
-            cp "native/process-query-macos/.build/$target/orca-process-query" "out/orcad-rust-bins/$target/"
-            node --input-type=module -e "import { buildSqliteMacos } from './config/scripts/native-build/macos/build-sqlite-macos.mjs'; await buildSqliteMacos({ arch: process.arch, output: process.argv[1] })" "out/orcad-rust-bins/$target/orcad.libsqlite3.dylib"
-          fi
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: inputs.build_template && inputs.standalone_bun && (runner.os == 'macOS' || matrix.os == 'windows-2022')
+        if: inputs.build_template && inputs.standalone_bun && matrix.os == 'windows-2022'
         with:
           bun-version-file: config/.bun-version
           no-cache: true
       - name: Smoke compiled standalone Bun orcad on native host
-        if: inputs.build_template && inputs.standalone_bun && (runner.os == 'macOS' || matrix.os == 'windows-2022')
+        if: inputs.build_template && inputs.standalone_bun && matrix.os == 'windows-2022'
         shell: bash
         env:
           ORCAD_RUST_BIN_DIR: out/orcad-rust-bins

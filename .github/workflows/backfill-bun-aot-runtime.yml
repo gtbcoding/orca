@@ -27,12 +27,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - target: darwin-arm64
-            runner: macos-15
-            asset: orca-runtime-darwin-arm64
-          - target: darwin-x64
-            runner: macos-15-intel
-            asset: orca-runtime-darwin-x64
           - target: linux-x64
             runner: ubuntu-24.04
             asset: orca-runtime-linux-x64
@@ -127,8 +121,4 @@ jobs:
             exit 1
           fi
           assets=("$bin" "$sha")
-          # Tags cut before the macOS runtime had its own SQLite build none.
-          for library in "$bin".libsqlite3.dylib{,.sha256}; do
-            if [[ -s "$library" ]]; then assets+=("$library"); fi
-          done
           gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber

@@ -295,9 +295,7 @@ const DESKTOP_IRRELEVANT_PREFIXES = [
   'mobile/',
   'cloud/',
   '.github/workflows/cloud-',
-  '.github/workflows/mobile.yml',
-  '.github/workflows/mobile-ios-release.yml',
-  '.github/workflows/mobile-android-release.yml'
+  '.github/workflows/mobile.yml'
 ]
 
 // Desktop unit tests compare src/shared/connector-slack-card*.ts with this copy.
