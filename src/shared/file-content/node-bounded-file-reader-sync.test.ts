@@ -3,7 +3,12 @@ import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { NodeFileReadTooLargeError, readNodeFileSyncWithinLimit } from './node-bounded-file-reader'
+import {
+  NodeFileNotRegularError,
+  NodeFileReadTooLargeError,
+  readNodeFileSyncWithinLimit,
+  readNodeFileWithinLimit
+} from './node-bounded-file-reader'
 
 vi.mock('node:fs', async (importOriginal) => ({
   ...(await importOriginal<typeof fs>())
@@ -65,5 +70,32 @@ describe('regular file growth evidence', () => {
     expect(() => readNodeFileSyncWithinLimit(path, 1024, { regularFileOnly: true })).toThrow(
       'Expected a regular file'
     )
+  })
+})
+
+// Windows links need a privilege the test account may lack.
+describe.skipIf(process.platform === 'win32')('noFollow', () => {
+  const noFollow = { noFollow: true }
+
+  it('never reads through a link swapped in after the path check', async () => {
+    const path = createTempFile('own')
+    const secret = createTempFile('secret')
+    const swap = (): void => {
+      fs.unlinkSync(path)
+      fs.symlinkSync(secret, path)
+    }
+    await expect(
+      readNodeFileWithinLimit(path, 1024, { ...noFollow, beforeOpen: swap })
+    ).rejects.toThrow(NodeFileNotRegularError)
+
+    fs.unlinkSync(path)
+    writeFileSync(path, 'own')
+    const original = fs.lstatSync
+    vi.spyOn(fs, 'lstatSync').mockImplementationOnce((...args) => {
+      const evidence = original(...args)
+      swap()
+      return evidence
+    })
+    expect(() => readNodeFileSyncWithinLimit(path, 1024, noFollow)).toThrow(NodeFileNotRegularError)
   })
 })

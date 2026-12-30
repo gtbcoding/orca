@@ -1,6 +1,6 @@
 // Shared test key helpers for the Cloudflare de-risk tools. Test keys only.
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { exportJWK, generateKeyPair, type JWK } from 'jose'
 
 export type SpikeKeys = {
@@ -12,8 +12,12 @@ export type SpikeKeys = {
 const KEYS_PATH = new URL('./.keys.json', import.meta.url) // gitignored
 
 export async function loadOrCreateKeys(): Promise<SpikeKeys> {
-  if (existsSync(KEYS_PATH)) {
+  try {
     return JSON.parse(readFileSync(KEYS_PATH, 'utf8')) as SpikeKeys
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+      throw error
+    }
   }
   const { publicKey, privateKey } = await generateKeyPair('ES256', { extractable: true })
   const phoneToken = randomBytes(32).toString('base64url')
@@ -23,7 +27,7 @@ export async function loadOrCreateKeys(): Promise<SpikeKeys> {
     phoneToken,
     phoneTokenHash: createHash('sha256').update(phoneToken).digest('base64url')
   }
-  writeFileSync(KEYS_PATH, JSON.stringify(keys, null, 2), { mode: 0o600 })
+  writeFileSync(KEYS_PATH, JSON.stringify(keys, null, 2), { flag: 'wx', mode: 0o600 })
   return keys
 }
 

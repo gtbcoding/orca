@@ -1,6 +1,7 @@
 import type * as FsPromisesModule from 'node:fs/promises'
 import {
   lstat,
+  mkdir,
   mkdtemp,
   readFile,
   readdir,
@@ -83,6 +84,21 @@ describe('credential file staging', () => {
       expect((await lstat(path)).isSymbolicLink()).toBe(true)
       expect(await readlink(path)).toBe(target)
       expect(await readFile(target, 'utf-8')).toBe('{"version":2}')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'follows a relative link from the folder it is really in',
+    async () => {
+      await mkdir(join(dir, 'dotfiles', 'orca'), { recursive: true })
+      await writeFile(join(dir, 'dotfiles', 'shared.json'), '{"version":1}')
+      await symlink('../shared.json', join(dir, 'dotfiles', 'orca', 'registry.json'))
+      await symlink(join(dir, 'dotfiles', 'orca'), join(dir, 'config'))
+
+      await replaceCredentialMetadataFile(join(dir, 'config', 'registry.json'), '{"version":2}')
+
+      expect(await readFile(join(dir, 'dotfiles', 'shared.json'), 'utf-8')).toBe('{"version":2}')
+      expect((await readdir(dir)).sort()).toEqual(['config', 'dotfiles'])
     }
   )
 

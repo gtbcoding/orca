@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
@@ -8,6 +8,9 @@ import type {
   ManagedDataAccountsState
 } from '../../shared/agent-accounts/managed-account-types'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
+import { readNodeFileSyncWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+
+const MAX_ROLLBACK_BYTES = 16 * 1024 * 1024
 
 export class ManagedDataAccountProfileRemoval {
   constructor(
@@ -103,11 +106,11 @@ export class ManagedDataAccountProfileRemoval {
     }
     this.assertOwned(dirname(rollbackPath))
     this.assertOwned(rollbackPath)
-    if (!lstatSync(rollbackPath).isFile()) {
-      return false
-    }
     try {
-      const backup = this.parseState(readFileSync(rollbackPath, 'utf8'))
+      const { buffer } = readNodeFileSyncWithinLimit(rollbackPath, MAX_ROLLBACK_BYTES, {
+        noFollow: true
+      })
+      const backup = this.parseState(buffer.toString('utf8'))
       return backup.accounts.some((account) => account.id.toLowerCase() === accountId.toLowerCase())
     } catch {
       return false

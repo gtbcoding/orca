@@ -26,12 +26,10 @@ export function gitFixtureConfigEnv() {
   ].join('\n')
   const hash = createHash('sha256').update(config).digest('hex').slice(0, 16)
   const file = join(CACHE_DIR, `orca-vitest-git-config-${hash}.gitconfig`)
-  if (!existsSync(noExcludes)) {
-    mkdirSync(CACHE_DIR, { recursive: true })
-    writeFileSync(noExcludes, '')
-  }
+  mkdirSync(CACHE_DIR, { recursive: true })
+  // Append mode creates it when missing and never empties a file git may be reading.
+  writeFileSync(noExcludes, '', { flag: 'a' })
   if (!existsSync(file)) {
-    mkdirSync(CACHE_DIR, { recursive: true })
     // Concurrent runs may share the cache; rename so no git ever reads a half-written file.
     const partial = `${file}.${process.pid}`
     writeFileSync(partial, config)

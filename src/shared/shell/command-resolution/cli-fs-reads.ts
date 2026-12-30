@@ -1,5 +1,5 @@
-import { accessSync, constants, readFileSync, readdirSync, statSync } from 'node:fs'
-import { access, readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { accessSync, constants, readdirSync, statSync } from 'node:fs'
+import { access, readdir, realpath, stat } from 'node:fs/promises'
 import {
   hasNativeExecutableMagic,
   isNativeExecutable,
@@ -12,6 +12,10 @@ import {
   readCodexAppBinDirectoriesAsync,
   readCodexAppBinDirectoriesSync
 } from './codex-app-launcher'
+import {
+  readNodeFileSyncWithinLimit,
+  readNodeFileWithinLimit
+} from '../../file-content/node-bounded-file-reader'
 
 /** One filesystem read a CLI lookup needs; lookups yield these so sync and async callers share one walk. */
 export type CliFsRead =
@@ -79,13 +83,18 @@ export async function isRunnableCommandAsync(
   }
 }
 
+/** `file` reads nvm alias files, which hold one version name. */
+const MAX_ALIAS_BYTES = 64 * 1024
+
 function readSync(read: CliFsRead): CliFsReadResult {
   try {
     switch (read.kind) {
       case 'runnable':
         return isRunnableCommand(read.platform, read.path)
       case 'file':
-        return statSync(read.path).isFile() ? readFileSync(read.path, 'utf8') : null
+        return readNodeFileSyncWithinLimit(read.path, MAX_ALIAS_BYTES, {
+          regularFileOnly: true
+        }).buffer.toString('utf8')
       case 'dirs':
         return readdirSync(read.path, { withFileTypes: true })
           .filter((entry) => entry.isDirectory())
@@ -123,11 +132,9 @@ async function readAsync(
         signal?.throwIfAborted()
         return !pathAllowed || pathAllowed(await realpath(read.path))
       case 'file': {
-        if (!(await stat(read.path)).isFile()) {
-          return null
-        }
-        signal?.throwIfAborted()
-        return await readFile(read.path, { encoding: 'utf8', ...(signal ? { signal } : {}) })
+        const options = { regularFileOnly: true, signal }
+        const { buffer } = await readNodeFileWithinLimit(read.path, MAX_ALIAS_BYTES, options)
+        return buffer.toString('utf8')
       }
       case 'dirs':
         return (await readdir(read.path, { withFileTypes: true }))

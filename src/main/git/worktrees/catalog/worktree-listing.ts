@@ -6,7 +6,10 @@ import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { resolveGitMetadataPath } from '../../../../shared/git/metadata/git-metadata-path'
-import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
+import {
+  parseGitdirMarkerPayload,
+  MAX_GITFILE_BYTES
+} from '../../../../shared/git/metadata/gitdir-marker-payload'
 import { isWorktreeCreatePreparation } from '../../../../shared/worktree/creation/create-preparation'
 import { toWslExecutionSpace, wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
@@ -35,6 +38,7 @@ import { resolveRegisteredWorktreePath, translateWorktreePath } from './worktree
 import { detectSparseCheckoutCached } from '../sparse-checkout/worktree-sparse-checkout-cache'
 import { isRepoSparseCheckoutDisabled } from '../sparse-checkout/worktree-sparse-state'
 import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../../../lib/worktree-background-fs-semaphore'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 const SPARSE_CHECKOUT_DETECTION_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
 
@@ -159,7 +163,11 @@ async function resolveRepoCommonDirFromDisk(
   const dotGitStats = await stat(dotGit)
   let gitDir = dotGit
   if (!dotGitStats.isDirectory()) {
-    const pointer = parseGitdirMarkerPayload(await readFile(dotGit, 'utf8'))
+    const { buffer } = await readNodeFileWithinLimit(dotGit, MAX_GITFILE_BYTES, {
+      regularFileOnly: true,
+      pathStats: dotGitStats
+    })
+    const pointer = parseGitdirMarkerPayload(buffer.toString('utf8'))
     if (!pointer) {
       return undefined
     }

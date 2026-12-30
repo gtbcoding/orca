@@ -30,15 +30,10 @@ export function verifyPackageCliBin({
   }
 
   const binPath = path.resolve(projectDir, binTarget)
-  const stats = statSync(binPath)
-  if (!stats.isFile()) {
-    throw new Error(`bin.orca target is not a file: ${binTarget}`)
-  }
-  if (stats.size === 0) {
+  const content = readFileSync(binPath, 'utf8')
+  if (content === '') {
     throw new Error(`bin.orca target is empty: ${binTarget}`)
   }
-
-  const content = readFileSync(binPath, 'utf8')
   if (!content.startsWith('#!/usr/bin/env node\n')) {
     throw new Error(`bin.orca target must start with a Node shebang: ${binTarget}`)
   }

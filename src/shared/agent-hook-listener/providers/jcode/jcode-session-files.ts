@@ -1,11 +1,11 @@
 // jcode hooks lack prompts: read the authoritative live journal first, then consolidated session JSON.
 // Bound reads like Grok/Command Code so multi-MB transcripts cannot stall hook handling.
 import { createHash } from 'node:crypto'
-import { readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { scanFileRegionsBackward } from '../../reverse-file-region-scan'
 import { isRecord } from '../../../validation/record'
+import { readNodeFileSyncWithinLimit } from '../../../file-content/node-bounded-file-reader'
 
 const JCODE_SESSION_ID_MAX_LENGTH = 512
 const JCODE_SESSION_SCAN_BYTES = 4 * 1024 * 1024
@@ -157,17 +157,9 @@ function readLastUserMessageFromJson(
   jsonPath: string,
   sessionId: string
 ): JcodeUserPromptEvidence | null {
-  let size = 0
   try {
-    size = statSync(jsonPath).size
-  } catch {
-    return null
-  }
-  if (size <= 0 || size > JCODE_JSON_DOC_MAX_PARSE_BYTES) {
-    return null
-  }
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(jsonPath, 'utf8'))
+    const { buffer } = readNodeFileSyncWithinLimit(jsonPath, JCODE_JSON_DOC_MAX_PARSE_BYTES)
+    const parsed: unknown = JSON.parse(buffer.toString('utf8'))
     if (!isRecord(parsed)) {
       return null
     }

@@ -1,13 +1,4 @@
-import {
-  closeSync,
-  fchmodSync,
-  openSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync
-} from 'node:fs'
+import { closeSync, fchmodSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { open, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { finalHangMarkerPath } from './hang-final-marker'
@@ -22,6 +13,10 @@ import {
   type HangObservation,
   type HangObservationCollection
 } from './hang-observations'
+import {
+  NodeFileReadTooLargeError,
+  readNodeFileSyncWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 export type { HangDetectionMarker } from './hang-observations'
 export type StoredHangMarker = HangDetectionMarker | HangObservationCollection
@@ -84,11 +79,11 @@ export function readAvailableHangDetectionMarker(
 ): StoredHangMarker | null | undefined {
   let raw: string
   try {
-    if (statSync(markerPath).size > 64 * 1024) {
+    raw = readNodeFileSyncWithinLimit(markerPath, 64 * 1024).buffer.toString('utf8')
+  } catch (error) {
+    if (error instanceof NodeFileReadTooLargeError) {
       return null
     }
-    raw = readFileSync(markerPath, 'utf8')
-  } catch (error) {
     return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
       ? null
       : undefined

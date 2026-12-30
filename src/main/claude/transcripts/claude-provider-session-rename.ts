@@ -1,5 +1,5 @@
 import type { SessionStoreEntry } from '@anthropic-ai/claude-agent-sdk'
-import { appendFile, open } from 'node:fs/promises'
+import { open } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
@@ -7,6 +7,7 @@ import {
   wslGatedStat
 } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { loadClaudeAgentSdk } from '../claude-agent-sdk-loader'
+import { constants } from 'node:fs'
 
 export async function renameClaudeTranscript(
   home: string,
@@ -60,7 +61,8 @@ export async function appendTranscriptEntries(
   path: string,
   entries: readonly SessionStoreEntry[]
 ): Promise<void> {
-  const handle = await open(path, 'r')
+  const lines = entries.map((entry) => JSON.stringify(entry)).join('\n')
+  const handle = await open(path, constants.O_RDWR | constants.O_APPEND)
   let separator = ''
   try {
     const { size } = await handle.stat()
@@ -69,9 +71,8 @@ export async function appendTranscriptEntries(
       await handle.read(last, 0, 1, size - 1)
       separator = last[0] === 0x0a ? '' : '\n'
     }
+    await handle.appendFile(`${separator}${lines}\n`)
   } finally {
     await handle.close()
   }
-  const lines = entries.map((entry) => JSON.stringify(entry)).join('\n')
-  await appendFile(path, `${separator}${lines}\n`, { flag: 'a' })
 }

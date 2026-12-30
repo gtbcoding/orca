@@ -4,7 +4,7 @@ import { translateMain } from '../../i18n/main-i18n'
 import { PET_BUNDLE_DEFAULT_LABEL, PetImportError } from '#shared/pets/pet-import-failure-copy'
 import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { dialog } from 'electron'
-import { mkdir, readFile, rename, rm, stat } from 'node:fs/promises'
+import { mkdir, rename, rm, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 import type { CustomPet } from '#shared/pets/pet-types'
@@ -15,6 +15,11 @@ import { resolveBundleSpritesheetSource } from './pet-bundle-spritesheet-source'
 import { capPetLabel, MAX_MANIFEST_BYTES } from './pet-import-size-limits'
 import { getPetsDir } from './pet-storage-paths'
 import { copyFileNoFollow, isSymlink } from './pet-symlink-safe-copy'
+import {
+  NodeFileNotRegularError,
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 export async function importPetBundle(
   event: Electron.IpcMainInvokeEvent
@@ -41,26 +46,22 @@ export async function importPetBundle(
   }
 
   const manifestPath = join(bundleDir, 'pet.json')
-  let manifestStat: Awaited<ReturnType<typeof stat>>
-  try {
-    manifestStat = await stat(manifestPath)
-  } catch {
-    throw new PetImportError('manifestMissing')
-  }
-  if (!manifestStat.isFile() || manifestStat.size > MAX_MANIFEST_BYTES) {
-    throw new PetImportError('manifestInvalid')
-  }
-  if (await isSymlink(manifestPath)) {
-    throw new PetImportError('manifestSymlink')
-  }
+  const { buffer: manifestBytes } = await readNodeFileWithinLimit(
+    manifestPath,
+    MAX_MANIFEST_BYTES,
+    { noFollow: true }
+  ).catch(async (error: unknown) => {
+    if (error instanceof NodeFileNotRegularError && (await isSymlink(manifestPath))) {
+      throw new PetImportError('manifestSymlink')
+    }
+    const invalid =
+      error instanceof NodeFileNotRegularError || error instanceof NodeFileReadTooLargeError
+    throw new PetImportError(invalid ? 'manifestInvalid' : 'manifestMissing')
+  })
 
   let manifest: ResolvedPetManifest<PetManifest>
   try {
-    const raw = await readFile(manifestPath, 'utf8')
-    // Recheck the read size because the file may have grown after stat.
-    if (Buffer.byteLength(raw, 'utf8') > MAX_MANIFEST_BYTES) {
-      throw new Error('pet.json exceeded the manifest size limit.')
-    }
+    const raw = manifestBytes.toString('utf8')
     manifest = applyCodexPetDefaults(PetManifestSchema.parse(parseJsonWithoutByteOrderMark(raw)))
   } catch (error) {
     throw new PetImportError(

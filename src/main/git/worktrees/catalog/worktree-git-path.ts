@@ -3,10 +3,12 @@
  * instead of starting Git in a WSL project. Null when the link isn't one this can
  * read, so the caller falls back to Git.
  */
-import { readFile, realpath, stat } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import { join, resolve, win32 } from 'node:path'
 import { parseWslUncPath, toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { wslDrivePathUnderRoots } from '../../../wsl/filesystem/wsl-automount-roots'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { MAX_GITFILE_BYTES } from '#shared/git/metadata/gitdir-marker-payload'
 
 // Git keeps these per worktree; everything else under the git dir (`hooks/`, `info/`, `objects/`,
 // `refs/`, `config`, `packed-refs`, …) lives in the common dir, which only real Git resolves.
@@ -45,10 +47,15 @@ async function readGitDir(
   const dotGit = join(worktreePath, '.git')
   let link: string
   try {
-    if ((await stat(dotGit)).isDirectory()) {
+    const pathStats = await stat(dotGit)
+    if (pathStats.isDirectory()) {
       return dotGit
     }
-    link = /^gitdir:\s*(.+)$/m.exec(await readFile(dotGit, 'utf8'))?.[1]?.trim() ?? ''
+    const { buffer } = await readNodeFileWithinLimit(dotGit, MAX_GITFILE_BYTES, {
+      regularFileOnly: true,
+      pathStats
+    })
+    link = /^gitdir:\s*(.+)$/m.exec(buffer.toString('utf8'))?.[1]?.trim() ?? ''
   } catch {
     return null
   }

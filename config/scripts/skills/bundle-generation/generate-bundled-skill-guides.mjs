@@ -1,5 +1,4 @@
-import { constants } from 'node:fs'
-import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
 import { parse } from 'yaml'
@@ -336,7 +335,6 @@ async function verifyArtifacts(artifacts, repoRoot = REPO_ROOT) {
   const stale = []
   for (const artifact of artifacts) {
     try {
-      await access(artifact.path, constants.R_OK)
       if ((await readFile(artifact.path, 'utf8')) !== artifact.content) {
         stale.push(artifact.path)
       }

@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import * as path from 'node:path'
 import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
@@ -7,6 +7,10 @@ import {
   canProveUnchangedByStamp,
   readFileStampComponent
 } from '../input-stamps/worktree-diff-stamp'
+import {
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 /** Opaque object-store identity under which a commit pair's graph answers stay valid. */
 export type CommitPairScope = string
@@ -82,11 +86,17 @@ async function isPackedRefsFreeOfReplaceRefs(commonDir: string, stamp: string): 
     return true
   }
   const packedRefsPath = path.join(commonDir, 'packed-refs')
-  if ((await stat(packedRefsPath)).size > MAX_PACKED_REFS_SCAN_BYTES) {
-    return false
+  let packedRefs: Buffer
+  try {
+    packedRefs = (await readNodeFileWithinLimit(packedRefsPath, MAX_PACKED_REFS_SCAN_BYTES)).buffer
+  } catch (error) {
+    if (error instanceof NodeFileReadTooLargeError) {
+      return false
+    }
+    throw error
   }
   // Lines are `<oid> <refname>`; a false positive only skips caching.
-  if ((await readFile(packedRefsPath, 'utf-8')).includes(' refs/replace/')) {
+  if (packedRefs.includes(' refs/replace/')) {
     return false
   }
   packedRefsWithoutReplaceRefs.delete(commonDir)

@@ -1,4 +1,4 @@
-import { lstat, readFile } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import { iterateNulDelimitedFields } from '#shared/git/commands/nul-delimited-fields'
 import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
 import { isRasterImagePath } from '../../../../shared/file-preview/file-preview-kind'
@@ -25,6 +25,10 @@ import { tryReadGitBlobFromBatchPool } from './git-cat-file-batch-pool'
 import { readWorkingTreeSymlink } from './git-symlink-blob-read'
 import { workingTreeReadFailure } from './working-tree-read-failure'
 import { subprojectCommitText } from '../submodules/submodule-gitlink-oid'
+import {
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 export type GitDiffContentOptions = GitDiffEncodingOptions & {
   maxContentBytes?: number
@@ -340,9 +344,15 @@ export async function readWorkingTreeFile(
     return TOO_LARGE_BLOB
   }
   try {
-    const buffer = await readFile(filePath)
+    const { buffer } = await readNodeFileWithinLimit(filePath, MAX_GIT_SHOW_BYTES, {
+      noFollow: true,
+      pathStats: fileStat
+    })
     return await bufferToBlob(buffer, filePath, options, true)
   } catch (error) {
+    if (error instanceof NodeFileReadTooLargeError) {
+      return TOO_LARGE_BLOB
+    }
     return workingTreeReadFailure(error)
   }
 }

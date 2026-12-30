@@ -1,6 +1,6 @@
 /** Escape Win32-OpenSSH’s session job so detached children survive disconnect. libuv does not request breakaway; the staged addon uses CreateProcessW.
  * Legacy relay scripts alone may fall back to WMI, which standard-user network logons deny; orcad has no fallback. */
-import { closeSync, openSync, readSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, openSync, readSync, renameSync, writeFileSync, fstatSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { quoteWindowsArgument } from '@orca/process-host/windows-command-line'
@@ -154,19 +154,22 @@ export function keepPreviousStderrLog(
   maxBytes: number = PREVIOUS_STDERR_LOG_MAX_BYTES
 ): void {
   try {
-    const { size } = statSync(path)
-    if (size <= maxBytes) {
-      renameSync(path, `${path}.1`)
-      return
-    }
-    const tail = Buffer.alloc(maxBytes)
+    let tail: Buffer | null = null
     const fd = openSync(path, 'r')
     try {
-      readSync(fd, tail, 0, maxBytes, size - maxBytes)
+      const { size } = fstatSync(fd)
+      if (size > maxBytes) {
+        tail = Buffer.alloc(maxBytes)
+        readSync(fd, tail, 0, maxBytes, size - maxBytes)
+      }
     } finally {
       closeSync(fd)
     }
-    writeFileSync(`${path}.1`, tail)
+    if (tail) {
+      writeFileSync(`${path}.1`, tail)
+    } else {
+      renameSync(path, `${path}.1`)
+    }
   } catch {
     // No previous log, or one still held open: the launch must not depend on keeping it.
   }

@@ -1,4 +1,4 @@
-import { lstat, readFile, realpath } from 'node:fs/promises'
+import { realpath } from 'node:fs/promises'
 import { isAbsolute, join, posix, resolve, win32 } from 'node:path'
 import type { AiVaultDeleteSessionResult } from '#shared/ai-vault/contracts/ai-vault-session-deletion'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
@@ -27,6 +27,7 @@ import {
   CODEX_DELETE_SESSION_ID_PATTERN,
   deleteCodexSessionWithCli
 } from './session-delete-command'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 const ROLLOUT_FILE = /^rollout-.+\.jsonl(?:\.zst)?$/i
 const WSL_CODEX_HOME_SEGMENTS = [['.codex'], WSL_CODEX_RUNTIME_HOME_SEGMENTS] as const
@@ -137,6 +138,8 @@ async function resolveOwnedAccountHomesAsync(
   return verified.filter((home): home is string => home !== null)
 }
 
+const MAX_HOME_MARKER_BYTES = 4096
+
 async function verifyOwnedManagedHomeAsync(
   accountsRoot: string,
   accountId: string,
@@ -161,12 +164,10 @@ async function verifyOwnedManagedHomeAsync(
   for (const markerName of [MANAGED_HOME_MARKER, LINKED_MANAGED_HOME_MARKER]) {
     const markerPath = join(canonicalHome, markerName)
     try {
-      const stats = await lstat(markerPath)
-      if (!stats.isFile()) {
-        return null
-      }
-      const contents = await readFile(markerPath, 'utf-8')
-      return contents.trim() === accountId ? canonicalHome : null
+      const { buffer } = await readNodeFileWithinLimit(markerPath, MAX_HOME_MARKER_BYTES, {
+        noFollow: true
+      })
+      return buffer.toString('utf8').trim() === accountId ? canonicalHome : null
     } catch (error) {
       if (!isDefinitiveAbsence(error)) {
         return null

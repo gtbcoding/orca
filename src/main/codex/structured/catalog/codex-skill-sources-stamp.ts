@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { readFile, stat } from 'node:fs/promises'
+import type { Stats } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { findSkillFiles } from '../../../skills/discovery/skill-root-file-walk'
@@ -12,6 +13,8 @@ import { readCopiedResourceSource } from '../../configuration/homes/codex-manage
 import { parse as parseToml } from 'smol-toml'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { MAX_AGENT_STATE_FILE_BYTES } from '../../configuration/agent-state-file-reader'
 
 // Codex's skill loader scans this many levels deep.
 const CODEX_SKILL_SCAN_DEPTH = 6
@@ -25,6 +28,10 @@ const TIMED_OUT_ROOT_RETRY_MS = 60_000
 const STAT_CONCURRENCY = 2
 /** Per read and overall: a slow root (network drive) yields no stamp; the TTL rescan covers it. */
 const STAMP_TIMEOUT_MS = 2_000
+
+function fileKey(info: Stats): string {
+  return `${info.ino}:${info.mtimeMs}:${info.size}`
+}
 
 type Remembered<T> = { until: number; value: Promise<T> }
 
@@ -106,12 +113,13 @@ export function createCodexSkillSourcesStamp(
     if (!info) {
       return `${path}:-`
     }
-    const key = `${info.ino}:${info.mtimeMs}:${info.size}`
     const cached = configs.get(path)
-    if (cached?.key === key) {
+    if (cached?.key === fileKey(info)) {
       return cached.digest
     }
-    const text = await readFile(path, 'utf8').catch(() => '')
+    const read = await readNodeFileWithinLimit(path, MAX_AGENT_STATE_FILE_BYTES).catch(() => null)
+    const key = fileKey(read?.stats ?? info)
+    const text = read?.buffer.toString('utf8') ?? ''
     let kept: string
     try {
       // Parsed, so headers, dotted keys and inline tables all count.

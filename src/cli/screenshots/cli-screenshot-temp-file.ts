@@ -5,7 +5,8 @@ import {
   readdirSync,
   rmSync,
   statSync,
-  writeFileSync
+  writeFileSync,
+  readFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -56,7 +57,8 @@ function cleanupExpiredScreenshots(outputDir: string): void {
   const markerPath = join(outputDir, SCREENSHOT_CLEANUP_MARKER)
   try {
     // Throttle synchronous cleanup scans across repeated screenshots.
-    if (statSync(markerPath).mtimeMs > now - SCREENSHOT_CLEANUP_INTERVAL_MS) {
+    const lastCleanup = Number(readFileSync(markerPath, 'utf8'))
+    if (lastCleanup > now - SCREENSHOT_CLEANUP_INTERVAL_MS && lastCleanup <= now) {
       return
     }
   } catch {

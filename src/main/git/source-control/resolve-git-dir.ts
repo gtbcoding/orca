@@ -5,9 +5,13 @@ import {
   resolveGitMetadataPath,
   resolveWorktreeHostPath
 } from '../../../shared/git/metadata/git-metadata-path'
-import { parseGitdirMarkerPayload } from '../../../shared/git/metadata/gitdir-marker-payload'
+import {
+  parseGitdirMarkerPayload,
+  MAX_GITFILE_BYTES
+} from '../../../shared/git/metadata/gitdir-marker-payload'
 import type { GitRuntimeOptions } from '../command-runner/git-runtime-options'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 const RELOCATING_GIT_ENV_KEYS = [
   'GIT_DIR',
@@ -108,7 +112,11 @@ export async function findEnclosingGitDir(
         gitDir = dotGitPath
       } else if (dotGitStat.isFile()) {
         try {
-          const marker = parseGitdirMarkerPayload(await readFile(dotGitPath, 'utf-8'))
+          const { buffer } = await readNodeFileWithinLimit(dotGitPath, MAX_GITFILE_BYTES, {
+            regularFileOnly: true,
+            pathStats: dotGitStat
+          })
+          const marker = parseGitdirMarkerPayload(buffer.toString('utf8'))
           gitDir = marker ? (resolveGitMetadataPath(current, marker, options) ?? null) : null
         } catch {
           return null

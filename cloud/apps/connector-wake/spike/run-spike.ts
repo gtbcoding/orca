@@ -11,7 +11,7 @@
 //   SPIKE_URL=... tsx spike/run-spike.ts place
 //   tsx spike/run-spike.ts local     every check once against local `wrangler dev`
 import { randomBytes } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { exportJWK, generateKeyPair, importJWK, type JWK } from 'jose'
 import {
   adminWake,
@@ -31,8 +31,12 @@ type SpikeKeys = { privateJwk: JWK; publicJwk: JWK; adminKey: string }
 const KEYS_PATH = new URL('./.keys.json', import.meta.url)
 
 async function loadKeys(): Promise<SpikeKeys> {
-  if (existsSync(KEYS_PATH)) {
+  try {
     return JSON.parse(readFileSync(KEYS_PATH, 'utf8')) as SpikeKeys
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+      throw error
+    }
   }
   const { publicKey, privateKey } = await generateKeyPair('ES256', { extractable: true })
   const keys: SpikeKeys = {
@@ -40,7 +44,7 @@ async function loadKeys(): Promise<SpikeKeys> {
     publicJwk: { ...(await exportJWK(publicKey)), kid: 'spike', alg: 'ES256', use: 'sig' },
     adminKey: randomBytes(36).toString('base64url')
   }
-  writeFileSync(KEYS_PATH, JSON.stringify(keys, null, 2), { mode: 0o600 })
+  writeFileSync(KEYS_PATH, JSON.stringify(keys, null, 2), { flag: 'wx', mode: 0o600 })
   return keys
 }
 

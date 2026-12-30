@@ -1,4 +1,4 @@
-import { lstat, readFile } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
@@ -10,6 +10,7 @@ import {
   withoutLinkedWorktrees
 } from './worktree-include-patterns'
 import { getSafeRelativePath } from './worktree-symlink-detection'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 /** Cross-tool convention for copying selected gitignored paths into new worktrees (#7549). */
 export const WORKTREE_INCLUDE_FILE = '.worktreeinclude'
@@ -66,12 +67,11 @@ function isSafeIncludePath(relativePath: string): boolean {
 async function readWorktreeIncludeFile(repoPath: string): Promise<string | null> {
   const includePath = join(repoPath, WORKTREE_INCLUDE_FILE)
   try {
-    const stats = await lstat(includePath)
-    if (!stats.isFile() || stats.size > WORKTREE_INCLUDE_MAX_FILE_BYTES) {
-      return null
-    }
+    const { buffer } = await readNodeFileWithinLimit(includePath, WORKTREE_INCLUDE_MAX_FILE_BYTES, {
+      noFollow: true
+    })
     // Why: Windows PowerShell 5.1 `>` and Out-File write UTF-16 with a BOM.
-    return decodeTextWithByteOrderMark(await readFile(includePath)) ?? null
+    return decodeTextWithByteOrderMark(buffer) ?? null
   } catch {
     return null
   }

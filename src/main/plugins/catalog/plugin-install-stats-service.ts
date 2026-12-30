@@ -1,4 +1,4 @@
-import { readFile, stat, mkdir } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   parsePluginInstallStats,
@@ -7,6 +7,7 @@ import {
 import { mainSessionFetch } from '../../network/main-session-fetch'
 import { writePluginFileAtomically } from '../installation/plugin-atomic-file-write'
 import { fetchBoundedJson } from './plugin-bounded-json-fetch'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 export const PLUGIN_INSTALL_STATS_URL = 'https://orca.dev/plugins/stats.json'
 const PLUGIN_INSTALL_STATS_MAX_BYTES = 2 * 1024 * 1024
@@ -115,12 +116,9 @@ export class PluginInstallStatsService {
 
   private async readCache(): Promise<{ stats: PluginInstallStats; fetchedAt: number } | null> {
     try {
-      const info = await stat(this.filePath)
-      if (info.size > PLUGIN_INSTALL_STATS_MAX_BYTES) {
-        throw new Error('cached plugin install counts exceed their size limit')
-      }
-      const stats = parsePluginInstallStats(JSON.parse(await readFile(this.filePath, 'utf8')))
-      return { stats, fetchedAt: info.mtimeMs }
+      const read = await readNodeFileWithinLimit(this.filePath, PLUGIN_INSTALL_STATS_MAX_BYTES)
+      const stats = parsePluginInstallStats(JSON.parse(read.buffer.toString('utf8')))
+      return { stats, fetchedAt: read.stats.mtimeMs }
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
         return null

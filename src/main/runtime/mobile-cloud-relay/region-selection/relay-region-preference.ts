@@ -1,6 +1,6 @@
 import { mainSessionFetch } from '../../../network/main-session-fetch'
 import { measureRelayRegionDecision } from './relay-region-decision'
-import { existsSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { z } from 'zod'
@@ -32,6 +32,7 @@ import {
   type RelayRegionProbeReport
 } from './relay-region-probe'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { readNodeFileSyncWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 const RELAY_REGION_CACHE_FILENAME = 'orca-relay-region-preference.json'
 const CACHE_MAX_BYTES = 8 * 1024
@@ -310,10 +311,8 @@ function readRelayRegionCache(path: string, directorUrl: string, now: number) {
       return null
     }
     hardenExistingSecureFile(path)
-    if (statSync(path).size > CACHE_MAX_BYTES) {
-      return null
-    }
-    const parsed = RelayRegionCacheSchema.safeParse(JSON.parse(readFileSync(path, 'utf8')))
+    const { buffer } = readNodeFileSyncWithinLimit(path, CACHE_MAX_BYTES)
+    const parsed = RelayRegionCacheSchema.safeParse(JSON.parse(buffer.toString('utf8')))
     return parsed.success &&
       parsed.data.directorUrl === directorUrl &&
       parsed.data.expiresAt <= now + CACHE_TTL_MS

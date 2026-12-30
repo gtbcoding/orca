@@ -1,6 +1,6 @@
 // Launch reads use receipts and member sizes; full hashing belongs to installation.
 
-import { lstatSync, readFileSync, readdirSync } from 'node:fs'
+import { lstatSync, readdirSync } from 'node:fs'
 import { lstat, readFile, readdir, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { z } from 'zod'
@@ -8,6 +8,11 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import type { ProviderProcessExit } from '../provider-process/managed-provider-process'
 import type { ArchiveDigest } from './runtime-archive-download'
+import {
+  NodeFileNotRegularError,
+  NodeFileReadTooLargeError,
+  readNodeFileSyncWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 export type ManagedRuntimeMember = { path: string; sha256: string; bytes: number }
 
@@ -224,13 +229,13 @@ export async function readReleaseReceipt(
 function readRelease(folder: string, version: string): ReleaseRead {
   try {
     const receiptPath = join(folder, RUNTIME_RELEASE_RECEIPT)
-    const stat = lstatSync(receiptPath)
-    if (!lstatSync(folder).isDirectory() || !stat.isFile() || stat.size > RECEIPT_MAX_BYTES) {
+    if (!lstatSync(folder).isDirectory()) {
       return 'broken'
     }
-    const receipt = runtimeReleaseReceiptSchema.safeParse(
-      parseJson(readFileSync(receiptPath, 'utf8'))
-    )
+    const { buffer } = readNodeFileSyncWithinLimit(receiptPath, RECEIPT_MAX_BYTES, {
+      noFollow: true
+    })
+    const receipt = runtimeReleaseReceiptSchema.safeParse(parseJson(buffer.toString('utf8')))
     const whole =
       receipt.success &&
       receipt.data.version === version &&
@@ -250,8 +255,13 @@ function readRelease(folder: string, version: string): ReleaseRead {
       })
     return whole ? { releaseId: receipt.data.releaseId } : 'broken'
   } catch (error) {
-    return isDefinitiveAbsence(error) ? 'broken' : 'unreadable'
+    return isDefinitiveAbsence(error) || isRejectedReceipt(error) ? 'broken' : 'unreadable'
   }
+}
+
+/** The receipt was found but is a link, not a file, or too large. */
+export function isRejectedReceipt(error: unknown): boolean {
+  return error instanceof NodeFileNotRegularError || error instanceof NodeFileReadTooLargeError
 }
 
 function parseJson(text: string): unknown {

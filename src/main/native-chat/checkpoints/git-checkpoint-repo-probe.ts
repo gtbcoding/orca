@@ -8,6 +8,8 @@ import {
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import { readWslRepositoryPaths } from './git-checkpoint-wsl-paths'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { MAX_GITFILE_BYTES } from '#shared/git/metadata/gitdir-marker-payload'
 export { readCaptureConfig } from './git-checkpoint-capture-config'
 
 /** Resolve the repository root containing .git for a local directory without spawning Git. */
@@ -47,7 +49,11 @@ export async function resolveLocalGitDir(cwd: string): Promise<string | null> {
       return dotGit
     }
     if (info.isFile()) {
-      const content = await readFile(dotGit, 'utf8')
+      const { buffer } = await readNodeFileWithinLimit(dotGit, MAX_GITFILE_BYTES, {
+        regularFileOnly: true,
+        pathStats: info
+      })
+      const content = buffer.toString('utf8')
       const match = /^gitdir:\s*(.+)$/m.exec(content)
       if (match?.[1]) {
         return path.resolve(root, match[1].replace(/\r?\n$/, ''))

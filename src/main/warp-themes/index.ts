@@ -1,4 +1,3 @@
-import { readFile, stat } from 'node:fs/promises'
 import type { WebContents } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import { translateMain } from '../i18n/main-i18n'
@@ -24,6 +23,11 @@ import {
   chooseManualWarpThemeFolderPath,
   manualWarpThemeContentDiscriminator
 } from './manual-warp-theme-files'
+import {
+  NodeFileNotRegularError,
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 const MAX_THEME_FILE_BYTES = 1_000_000
 const WARP_THEME_IMPORT_SOURCE_KINDS = ['auto', 'chooseFile', 'chooseFolder'] as const
@@ -103,27 +107,29 @@ export async function previewWarpThemeImport(
       content = file.content
     } else {
       try {
-        const info = await stat(file.path)
-        if (!info.isFile()) {
+        const { buffer } = await readNodeFileWithinLimit(file.path, MAX_THEME_FILE_BYTES, {
+          regularFileOnly: true
+        })
+        content = buffer.toString('utf8')
+      } catch (error) {
+        if (error instanceof NodeFileNotRegularError) {
           skippedFiles.push({
             label: file.label,
             reason: translateMain('settings.appearance.warpThemes.notAFile', 'Not a file.')
           })
           continue
         }
-        if (info.size > MAX_THEME_FILE_BYTES) {
+        if (error instanceof NodeFileReadTooLargeError) {
           skippedFiles.push({
             label: file.label,
             reason: translateMain(
               'settings.appearance.warpThemes.fileTooLarge',
               'File is too large to import ({{size}} bytes, limit {{limit}}).',
-              { size: info.size, limit: MAX_THEME_FILE_BYTES }
+              { size: error.observedBytes, limit: MAX_THEME_FILE_BYTES }
             )
           })
           continue
         }
-        content = await readFile(file.path, 'utf-8')
-      } catch {
         skippedFiles.push({
           label: file.label,
           reason: sanitizeReadError(

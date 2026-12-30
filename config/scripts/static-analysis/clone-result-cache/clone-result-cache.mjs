@@ -37,10 +37,16 @@ function fileStamp(file) {
 /** Entries by key as `[day, value]`; a missing, partial or corrupt file reads as empty. */
 function readEntries(file, maxBytes) {
   try {
-    if (fs.statSync(file).size > maxBytes) {
-      return new Map()
+    const fd = fs.openSync(file, 'r')
+    let text
+    try {
+      if (fs.fstatSync(fd).size > maxBytes) {
+        return new Map()
+      }
+      text = fs.readFileSync(fd, 'utf8')
+    } finally {
+      fs.closeSync(fd)
     }
-    const text = fs.readFileSync(file, 'utf8')
     const body = text.slice(65)
     return hash('sha256', body) === text.slice(0, 64) ? new Map(JSON.parse(body)) : new Map()
   } catch {

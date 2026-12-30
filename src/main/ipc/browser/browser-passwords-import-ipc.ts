@@ -1,6 +1,5 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { readFile, stat } from 'node:fs/promises'
 import type { BrowserPasswordImportResult } from '../../../shared/browser/passwords/browser-passwords-types'
 import { CHROMIUM_BROWSERS } from '../../browser/cookies/sources/browser-cookie-source-profiles'
 import { readChromiumBrowserPasswords } from '../../browser-passwords/browser-password-chromium-import'
@@ -11,6 +10,10 @@ import {
   handleBrowserPasswordsChannel,
   readBrowserPasswordsVaultRequest
 } from './browser-passwords-ipc-request'
+import {
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 const CSV_MAX_BYTES = 1024 * 1024
 
@@ -46,10 +49,8 @@ export function registerBrowserPasswordsImportHandlers(ipc: IpcHandleRegistrar =
         return { ok: false, reason: 'canceled' }
       }
       try {
-        if ((await stat(filePath)).size > CSV_MAX_BYTES) {
-          return { ok: false, reason: 'failed', message: 'too-large' }
-        }
-        const parsed = parseBrowserPasswordCsv(await readFile(filePath, 'utf8'))
+        const { buffer } = await readNodeFileWithinLimit(filePath, CSV_MAX_BYTES)
+        const parsed = parseBrowserPasswordCsv(buffer.toString('utf8'))
         if (parsed.error) {
           return { ok: false, reason: 'failed', message: parsed.error }
         }
@@ -65,8 +66,10 @@ export function registerBrowserPasswordsImportHandlers(ipc: IpcHandleRegistrar =
         }
         const invalid = imported.value.invalid + parsed.invalid + (parsed.rows.length - rows.length)
         return { ok: true, summary: { ...imported.value, invalid } }
-      } catch {
-        return { ok: false, reason: 'failed' }
+      } catch (error) {
+        return error instanceof NodeFileReadTooLargeError
+          ? { ok: false, reason: 'failed', message: 'too-large' }
+          : { ok: false, reason: 'failed' }
       }
     },
     ipc

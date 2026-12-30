@@ -323,7 +323,14 @@ function renamedSinceBase(root) {
 /** Lowers baseline rows to `current` and keeps their notes; a renamed file keeps its row. Growth still needs a code fix. */
 export function pruneCountBaseline(root, baselinePath, header, current) {
   const file = path.join(root, baselinePath)
-  const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+  let text = ''
+  try {
+    text = fs.readFileSync(file, 'utf8')
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      throw error
+    }
+  }
   const baseline = parseCountBaseline(text)
   const notes = parseCountNotes(text)
   for (const [fromFile, toFile] of renamedSinceBase(root)) {

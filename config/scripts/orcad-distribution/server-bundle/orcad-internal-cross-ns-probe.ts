@@ -1,8 +1,9 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { createConnection } from 'node:net'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { E2EE_KEYPAIR_FILENAME } from '../../../../src/shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
+import { readNodeFileSyncWithinLimit } from '../../../../src/shared/file-content/node-bounded-file-reader'
 import { ORCAD_READINESS_MAX_BYTES } from '../../../../src/main/managed-server/install/orcad-remote-host-support'
 import { ORCAD_RUNTIME_METADATA_MAX_BYTES } from '../../../../src/main/managed-server/install/orcad-runtime-metadata-parse'
 
@@ -13,6 +14,10 @@ const HELLO_FRAME = Buffer.concat([
   Buffer.from([0x81, 0xfe, HELLO_PAYLOAD.length >> 8, HELLO_PAYLOAD.length & 255, 0, 0, 0, 0]),
   HELLO_PAYLOAD
 ])
+
+function readText(path: string, maxBytes: number): string {
+  return readNodeFileSyncWithinLimit(path, maxBytes).buffer.toString('utf8')
+}
 
 /** `CROSS_NS_NODE_SOCKET_PROBE` for AOT `orcad` binaries, up to a timeout: on UNKNOWN the guard runs that script, which reads /proc/net. */
 export function runOrcadInternalCrossNsSocketProbe(
@@ -35,49 +40,42 @@ export function runOrcadInternalCrossNsSocketProbe(
   let unixEndpoint = ''
   let wsEndpoint = ''
   try {
-    if (statSync(metaPath).size <= ORCAD_RUNTIME_METADATA_MAX_BYTES) {
-      const parsed: {
-        transports?: { kind?: unknown; endpoint?: unknown }[]
-        transport?: { kind?: unknown; endpoint?: unknown }
-      } = JSON.parse(readFileSync(metaPath, 'utf8'))
-      const transports = Array.isArray(parsed.transports)
-        ? parsed.transports
-        : parsed.transport
-          ? [parsed.transport]
-          : []
-      const unix = transports.find((t) => t && t.kind === 'unix' && typeof t.endpoint === 'string')
-      const ws = transports.find(
-        (t) => t && t.kind === 'websocket' && typeof t.endpoint === 'string'
-      )
-      unixEndpoint = typeof unix?.endpoint === 'string' ? unix.endpoint : ''
-      wsEndpoint = typeof ws?.endpoint === 'string' ? ws.endpoint : ''
-    }
+    const parsed: {
+      transports?: { kind?: unknown; endpoint?: unknown }[]
+      transport?: { kind?: unknown; endpoint?: unknown }
+    } = JSON.parse(readText(metaPath, ORCAD_RUNTIME_METADATA_MAX_BYTES))
+    const transports = Array.isArray(parsed.transports)
+      ? parsed.transports
+      : parsed.transport
+        ? [parsed.transport]
+        : []
+    const unix = transports.find((t) => t && t.kind === 'unix' && typeof t.endpoint === 'string')
+    const ws = transports.find((t) => t && t.kind === 'websocket' && typeof t.endpoint === 'string')
+    unixEndpoint = typeof unix?.endpoint === 'string' ? unix.endpoint : ''
+    wsEndpoint = typeof ws?.endpoint === 'string' ? ws.endpoint : ''
   } catch {
     // Missing or malformed metadata is classified below.
   }
   let expectedPubKey = ''
   try {
     const keypairPath = join(dirname(metaPath), E2EE_KEYPAIR_FILENAME)
-    if (statSync(keypairPath).size <= ORCAD_RUNTIME_METADATA_MAX_BYTES) {
-      const keypair: { publicKeyB64?: unknown } = JSON.parse(readFileSync(keypairPath, 'utf8'))
-      if (typeof keypair.publicKeyB64 === 'string') {
-        expectedPubKey = keypair.publicKeyB64
-      }
+    const keypair: { publicKeyB64?: unknown } = JSON.parse(
+      readText(keypairPath, ORCAD_RUNTIME_METADATA_MAX_BYTES)
+    )
+    if (typeof keypair.publicKeyB64 === 'string') {
+      expectedPubKey = keypair.publicKeyB64
     }
   } catch {
     // Missing keypair still permits matching e2ee_ready without key pinning.
   }
   if (!unixEndpoint && !wsEndpoint && !existsSync(lockPath) && readinessPath) {
     try {
-      const size = statSync(readinessPath).size
-      if (size > 0 && size <= ORCAD_READINESS_MAX_BYTES) {
-        for (const line of readFileSync(readinessPath, 'utf8').split(/\r?\n/u)) {
-          if (line.includes('orca_server_ready')) {
-            const ready: { boundEndpoint?: unknown } = JSON.parse(line)
-            if (typeof ready.boundEndpoint === 'string') {
-              wsEndpoint = ready.boundEndpoint
-              break
-            }
+      for (const line of readText(readinessPath, ORCAD_READINESS_MAX_BYTES).split(/\r?\n/u)) {
+        if (line.includes('orca_server_ready')) {
+          const ready: { boundEndpoint?: unknown } = JSON.parse(line)
+          if (typeof ready.boundEndpoint === 'string') {
+            wsEndpoint = ready.boundEndpoint
+            break
           }
         }
       }

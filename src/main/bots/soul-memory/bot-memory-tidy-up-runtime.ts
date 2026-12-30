@@ -1,5 +1,5 @@
 // The runtime's one Tidy-up runner, ticked with Look around's on the automation scheduler.
-import { open, readdir, readFile } from 'node:fs/promises'
+import { open, readdir } from 'node:fs/promises'
 import { isBotBackgroundRun } from '../automations/bot-background-run-records'
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
@@ -75,7 +75,7 @@ async function readMemoryFile(path: string, chars: number, from: 'start' | 'end'
         ? new StringDecoder('utf8').write(buffer.subarray(0, bytesRead))
         : buffer.toString('utf8', skip, bytesRead)
     // Mostly whitespace near the cut: the window is short, so read it all.
-    return text.trim().length >= chars ? text : await readFile(path, 'utf8')
+    return text.trim().length >= chars ? text : await handle.readFile('utf8')
   } finally {
     await handle.close()
   }

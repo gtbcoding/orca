@@ -358,12 +358,13 @@ export async function verifyLocalWindowsArm64Triple({
     }
   }
 
+  const blockmapBytes = readFileSync(blockmapPath)
   const manifest = validateWindowsArm64ManifestForRelease({
     manifestText: manifestBytes.toString('utf8'),
     targetTag,
     requireFresh,
     exeSize: statSync(exePath).size,
-    blockmapSize: statSync(blockmapPath).size
+    blockmapSize: blockmapBytes.length
   })
   const { digest: sha512, bytes } = await hashFile(exePath, 'sha512', 'base64')
   if (bytes !== manifest.size) {
@@ -376,7 +377,7 @@ export async function verifyLocalWindowsArm64Triple({
       `${WINDOWS_ARM64_INSTALLER_ASSET} sha512 (${sha512}) does not match ${WINDOWS_ARM64_MANIFEST_ASSET} (${manifest.sha512})`
     )
   }
-  const blockmap = validateBlockmapBuffer(readFileSync(blockmapPath), bytes)
+  const blockmap = validateBlockmapBuffer(blockmapBytes, bytes)
   return { ...manifest, chunkCount: blockmap.chunkCount }
 }
 

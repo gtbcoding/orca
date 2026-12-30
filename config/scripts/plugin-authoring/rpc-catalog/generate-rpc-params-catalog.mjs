@@ -316,7 +316,12 @@ function formatted(source) {
 
 function writeOrCheck(outputPath, source, check) {
   const generated = formatted(source)
-  const current = existsSync(outputPath) ? readFileSync(outputPath, 'utf8') : null
+  let current = null
+  try {
+    current = readFileSync(outputPath, 'utf8')
+  } catch {
+    // Not generated yet.
+  }
   if (generated === current) {
     if (!check) {
       console.log(`already up to date: ${repoPath(outputPath)}`)

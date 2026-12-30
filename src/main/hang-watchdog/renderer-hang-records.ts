@@ -1,14 +1,5 @@
-import {
-  closeSync,
-  fchmodSync,
-  openSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync
-} from 'node:fs'
-import { open, readFile, rename, stat } from 'node:fs/promises'
+import { closeSync, fchmodSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { open, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { parseHangStacks, type HangStacks } from './hang-stacks'
@@ -16,6 +7,12 @@ import { resolveObservabilityConsent } from '../observability'
 import { hasActiveTraceSink } from '../observability/tracer'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { hangCaptureDetails } from './hang-capture-details'
+import {
+  NodeFileReadTooLargeError,
+  readNodeFileSyncWithinLimit,
+  readNodeFileWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export type RendererHangRecord = HangStacks & {
   id: string
@@ -127,14 +124,17 @@ function parseRecords(data: unknown): RendererHangRecord[] {
   }
   return data.records.map(parseRecord).filter((item): item is RendererHangRecord => item !== null)
 }
+const MAX_RECORDS_BYTES = 16 * 1024
+
 function read(path: string): RendererHangRecord[] | undefined {
   try {
-    if (statSync(path).size > 16 * 1024) {
-      return []
-    }
-    const data: unknown = JSON.parse(readFileSync(path, 'utf8'))
+    const { buffer } = readNodeFileSyncWithinLimit(path, MAX_RECORDS_BYTES)
+    const data: unknown = JSON.parse(buffer.toString('utf8'))
     return parseRecords(data)
   } catch (error) {
+    if (error instanceof NodeFileReadTooLargeError) {
+      return []
+    }
     return error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT'
       ? []
       : undefined
@@ -173,7 +173,7 @@ function merge(first: RendererHangRecord[], second: RendererHangRecord[]): Rende
 }
 function write(path: string, records: RendererHangRecord[]): void {
   const text = JSON.stringify({ version: 1, records })
-  if (Buffer.byteLength(text) > 16 * 1024) {
+  if (Buffer.byteLength(text) > MAX_RECORDS_BYTES) {
     throw new Error('Renderer hang records exceed byte bound')
   }
   const fd = openSync(`${path}.tmp`, 'w', 0o600)
@@ -191,11 +191,10 @@ async function persist(owner: RendererHangWriter): Promise<void> {
     if (!owner.initialized) {
       let disk: RendererHangRecord[] = []
       try {
-        if ((await stat(owner.path)).size <= 16 * 1024) {
-          disk = parseRecords(JSON.parse(await readFile(owner.path, 'utf8')))
-        }
+        const { buffer } = await readNodeFileWithinLimit(owner.path, MAX_RECORDS_BYTES)
+        disk = parseRecords(JSON.parse(buffer.toString('utf8')))
       } catch (error) {
-        if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'ENOENT') {
+        if (!isFileMissing(error) && !(error instanceof NodeFileReadTooLargeError)) {
           return
         }
       }
@@ -206,7 +205,7 @@ async function persist(owner: RendererHangWriter): Promise<void> {
     while (committed !== owner.revision) {
       const revision = owner.revision
       const text = JSON.stringify({ version: 1, records: owner.records })
-      if (Buffer.byteLength(text) > 16 * 1024) {
+      if (Buffer.byteLength(text) > MAX_RECORDS_BYTES) {
         return
       }
       const file = await open(`${owner.path}.tmp`, 'w', 0o600)

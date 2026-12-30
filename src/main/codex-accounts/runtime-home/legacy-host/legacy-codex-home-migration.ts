@@ -3,7 +3,6 @@ import {
   constants,
   copyFileSync,
   existsSync,
-  lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -26,6 +25,7 @@ import {
   settleLegacyHistoryImport,
   type LegacyHistoryState
 } from './legacy-history-migration'
+import { readNodeFileSyncWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 type LegacySessionConflict = { legacyFilePath: string; runtimeFilePath: string; accountId: string }
 
@@ -255,11 +255,12 @@ export class LegacyCodexHomeMigration {
     const legacyContents = readLegacy()
     try {
       // A link there is not a copy of its own, whatever it reaches.
-      return lstatSync(targetPath).isFile() && readFileSync(targetPath).equals(legacyContents)
-        ? 'identical'
-        : 'conflict'
+      const { buffer } = readNodeFileSyncWithinLimit(targetPath, legacyContents.length, {
+        noFollow: true
+      })
+      return buffer.equals(legacyContents) ? 'identical' : 'conflict'
     } catch {
-      // A dangling link or directory at this name still occupies it.
+      // A longer file, a dangling link or a directory at this name still occupies it.
       return 'conflict'
     }
   }

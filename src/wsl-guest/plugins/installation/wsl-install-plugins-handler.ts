@@ -1,5 +1,5 @@
 // Cache host-shipped sources and install guest overlays without binding the hook listener.
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { getRelayOpenCodePluginPath, type PluginOverlayManager } from '../overlays/plugin-overlay'
@@ -12,6 +12,7 @@ import {
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { readNodeFileSyncWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 export type InstallPluginsResult = {
   installed: {
@@ -37,11 +38,10 @@ const MAX_GUEST_DROP_IN_FILES = 64
 
 function readGuestPolicyValue(filePath: string): boolean | undefined {
   try {
-    const info = statSync(filePath)
-    if (!info.isFile() || info.size > MAX_GUEST_POLICY_BYTES) {
-      return undefined
-    }
-    const parsed = parseJsonWithoutByteOrderMark(readFileSync(filePath, 'utf8'))
+    const { buffer } = readNodeFileSyncWithinLimit(filePath, MAX_GUEST_POLICY_BYTES, {
+      regularFileOnly: true
+    })
+    const parsed = parseJsonWithoutByteOrderMark(buffer.toString('utf8'))
     if (!isPlainRecord(parsed)) {
       return undefined
     }

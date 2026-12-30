@@ -2,7 +2,7 @@
 // made when the download starts, for the one run waiting on that page in that agent's workspace, and
 // the bytes go to host-private staging (never the workspace) until they are imported or dropped.
 import { randomUUID } from 'node:crypto'
-import { readFile, rm, stat } from 'node:fs/promises'
+import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '../../shared/google/google-client-config'
 import {
@@ -22,6 +22,10 @@ import type {
 import { savedDownloadRun, reportDownload } from './google-setup-key-decision'
 import { parseGoogleClientFile } from './google-client-file'
 import { GOOGLE_KEY_FILE_NAME } from './google-key-download-watch'
+import {
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 export type GoogleSetupKeyDownloadDeps = {
   runs: (view?: 'with-pending') => GoogleSetupRun[]
@@ -197,8 +201,16 @@ export function googleSetupKeyDownloadClaim(
         console.error('[google-setup] could not delete the staged key download', error)
       })
     const file: KeyFile = {
-      read: async (maxBytes) =>
-        (await stat(savePath)).size > maxBytes ? null : readFile(savePath, 'utf8')
+      read: async (maxBytes) => {
+        try {
+          return (await readNodeFileWithinLimit(savePath, maxBytes)).buffer.toString('utf8')
+        } catch (error) {
+          if (error instanceof NodeFileReadTooLargeError) {
+            return null
+          }
+          throw error
+        }
+      }
     }
     return {
       savePath,

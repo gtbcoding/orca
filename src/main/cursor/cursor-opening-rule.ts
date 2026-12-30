@@ -4,9 +4,10 @@
 // opens, and every open places it.
 
 import { createHash, randomUUID } from 'node:crypto'
-import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, realpath, rm, rmdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 // Each launch writes its own file named after a hash of its bytes, so a crashed launch's rule is
 // provably Orca's only while its bytes are untouched; an edited one is the user's.
@@ -29,13 +30,13 @@ function bytesHash(bytes: Buffer | string): string {
 }
 
 /** Removes `file` only while it is a plain file holding exactly the bytes Orca wrote. */
+const MAX_RULE_BYTES = 4 * 1024 * 1024
+
 async function removeIfUnchanged(file: string, isUnchanged: (bytes: Buffer) => boolean) {
-  const info = await lstat(file).catch(() => undefined)
-  if (!info?.isFile()) {
-    return
-  }
-  const bytes = await readFile(file).catch(() => undefined)
-  if (bytes && isUnchanged(bytes)) {
+  const read = await readNodeFileWithinLimit(file, MAX_RULE_BYTES, { noFollow: true }).catch(
+    () => null
+  )
+  if (read && isUnchanged(read.buffer)) {
     await rm(file, { force: true })
   }
 }

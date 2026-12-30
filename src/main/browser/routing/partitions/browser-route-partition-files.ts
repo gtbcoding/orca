@@ -1,5 +1,5 @@
-import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 export const BINDING_FILE_NAME = 'browser-route-partition-bindings.json'
 export const PENDING_DELETES_FILE_NAME = 'browser-route-partition-pending-deletes.json'
@@ -7,10 +7,8 @@ export const PENDING_DELETES_FILE_NAME = 'browser-route-partition-pending-delete
 // Both files remain after the last removal. Only parse small, potentially empty files at boot.
 async function hasEntries(path: string): Promise<boolean> {
   try {
-    if ((await stat(path)).size > 64) {
-      return true
-    }
-    const data: unknown = JSON.parse(await readFile(path, 'utf8'))
+    const { buffer } = await readNodeFileWithinLimit(path, 64)
+    const data: unknown = JSON.parse(buffer.toString('utf8'))
     if (Array.isArray(data)) {
       return data.length > 0
     }

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import {
@@ -20,6 +20,11 @@ import {
 } from './orcad-release-source'
 import { streamAndHashDownload } from './orcad-release-stream'
 import { extractVerifiedOrcadTar } from './orcad-release-tar'
+import {
+  NodeFileNotRegularError,
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 const ORCAD_STAGING_DIR_PREFIX = '.staging-'
 const MAX_VERSION_FILE_BYTES = 4 * 1024
@@ -74,12 +79,16 @@ export async function cleanupStaleOrcadStagingDirs(
 }
 
 async function readReleaseMarker(path: string, signal?: AbortSignal): Promise<string> {
-  signal?.throwIfAborted()
-  const info = await stat(path)
-  if (!info.isFile() || info.size > MAX_VERSION_FILE_BYTES) {
-    throw new Error(`Release archive contains an invalid marker at ${path}.`)
+  try {
+    const options = { regularFileOnly: true, signal }
+    const { buffer } = await readNodeFileWithinLimit(path, MAX_VERSION_FILE_BYTES, options)
+    return buffer.toString('utf8')
+  } catch (error) {
+    if (error instanceof NodeFileNotRegularError || error instanceof NodeFileReadTooLargeError) {
+      throw new Error(`Release archive contains an invalid marker at ${path}.`)
+    }
+    throw error
   }
-  return readFile(path, { encoding: 'utf8', signal })
 }
 
 async function readExtractedNodeOrcad(

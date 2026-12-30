@@ -6,7 +6,7 @@ import {
 } from './worktree-preparation-ownership-marker'
 import { canonicalWorktreePath } from '../catalog/worktree-path-comparison'
 import type { WorktreePreparationOperation } from './worktree-preparation-operation'
-import { lstat, readFile, realpath, unlink, writeFile } from 'node:fs/promises'
+import { lstat, open, readFile, realpath, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join, posix, win32 } from 'node:path'
 import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import {
@@ -110,19 +110,19 @@ export async function refreshPreparationCheckoutIdentity(
   signal?: AbortSignal
 ): Promise<void> {
   const identityPath = toHostFilesystemPath(join(gitDir, CHECKOUT_IDENTITY_FILE))
+  // Only refresh when an identity file was originally recorded (Git without `add --lock --reason`).
+  const recorded = await open(identityPath, 'r+').catch(() => null)
   try {
-    await lstat(identityPath)
+    const identity = recorded && (await readCheckoutIdentity(hostPath, signal).catch(() => null))
+    if (identity) {
+      await recorded.truncate(0)
+      await recorded.write(`${identity.dev}:${identity.ino}:${identity.birthtimeNs}\n`, 0)
+    }
   } catch {
-    // Only refresh when an identity file was originally recorded (Git without `add --lock --reason`).
-    return
+    // An unrefreshed identity only makes the checkout look replaced.
+  } finally {
+    await recorded?.close().catch(() => {})
   }
-  const identity = await readCheckoutIdentity(hostPath, signal).catch(() => null)
-  if (!identity) {
-    return
-  }
-  await writeFile(identityPath, `${identity.dev}:${identity.ino}:${identity.birthtimeNs}\n`).catch(
-    () => {}
-  )
 }
 /** Proves a directory missing its .git file is still the original prepared checkout, not a replacement. */
 export async function matchesRecordedPreparationCheckoutIdentity(

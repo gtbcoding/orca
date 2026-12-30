@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { chmod, lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { localAccountRuntimeTargetKey } from '../../../../shared/agent-accounts/local-account-runtime'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
@@ -30,6 +30,7 @@ import {
   projectAntigravityUsageLimits,
   stdoutShowsModelTurn
 } from './antigravity-usage-response'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 // AGY_CLI_FORCE_FILE_TOKEN_STORAGE is honored by agy starting in 1.5.16.
 export const ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION = '1.5.16'
@@ -134,12 +135,8 @@ export async function sweepStaleInactiveAntigravityHomes(usageRootDir?: string):
 
 async function readBoundedFile(path: string, maxBytes: number): Promise<Buffer | null> {
   try {
-    const info = await lstat(path)
-    if (!info.isFile() || info.size === 0 || info.size > maxBytes) {
-      return null
-    }
-    const bytes = await readFile(path)
-    return bytes.byteLength > 0 && bytes.byteLength <= maxBytes ? bytes : null
+    const { buffer } = await readNodeFileWithinLimit(path, maxBytes, { noFollow: true })
+    return buffer.byteLength > 0 ? buffer : null
   } catch {
     return null
   }

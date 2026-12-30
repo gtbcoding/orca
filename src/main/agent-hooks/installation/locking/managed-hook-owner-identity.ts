@@ -8,6 +8,7 @@ import {
   windowsSystem32Binary
 } from '@orca/process-host/windows-system-binary'
 import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 const runtimeHostIdentity = `runtime:${randomUUID()}`
 const runtimeProcessIdentity = `runtime:${randomUUID()}`
@@ -15,6 +16,7 @@ let hostIdentityPromise: Promise<string> | undefined
 let bootIdentityPromise: Promise<string | undefined> | undefined
 let selfProcessIdentityPromise: Promise<string | null | undefined> | undefined
 const HOST_TOKEN_PATTERN = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i
+const HOST_TOKEN_FILE_BYTES = 1024
 const WINDOWS_PROCESS_IDENTITY_TIMEOUT_MS = 5_000
 
 function getWindowsPowerShellPath(): string {
@@ -49,11 +51,14 @@ async function readLinuxPidNamespace(pid: number): Promise<string | undefined> {
 
 async function readPublishedHostToken(path: string, uid: number): Promise<string | undefined> {
   try {
-    const stats = await lstat(path)
-    if (!stats.isFile() || stats.uid !== uid || (stats.mode & 0o077) !== 0) {
+    // The owner and mode must belong to the file the token came from.
+    const { buffer, stats } = await readNodeFileWithinLimit(path, HOST_TOKEN_FILE_BYTES, {
+      noFollow: true
+    })
+    if (stats.uid !== uid || (stats.mode & 0o077) !== 0) {
       return undefined
     }
-    const token = (await readFile(path, 'utf8')).trim()
+    const token = buffer.toString('utf8').trim()
     return HOST_TOKEN_PATTERN.test(token) ? token : undefined
   } catch {
     return undefined

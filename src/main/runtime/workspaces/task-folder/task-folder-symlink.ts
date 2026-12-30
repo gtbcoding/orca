@@ -1,8 +1,11 @@
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { isDescendantOrEqualExact } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { removeTaskFolderSetupRunners } from '../../../workspace-hooks/folder-setup-runner-files'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 
 export type TaskFolderRootIdentity = {
   rootPath: string
@@ -161,13 +164,14 @@ export async function verifyGitMemberCheckoutDir(
   return true
 }
 
+const MAX_MANIFEST_BYTES = 16 * 1024 * 1024
+
 /** Reads a manifest only if it is a real regular file (never a symlink). */
 async function readRealManifestFile(manifestPath: string): Promise<string | null> {
-  const stat = await fs.lstat(manifestPath).catch(() => null)
-  if (!stat || stat.isSymbolicLink() || !stat.isFile()) {
-    return null
-  }
-  return fs.readFile(manifestPath, 'utf8').catch(() => null)
+  return readNodeFileWithinLimit(manifestPath, MAX_MANIFEST_BYTES, { noFollow: true }).then(
+    ({ buffer }) => buffer.toString('utf8'),
+    () => null
+  )
 }
 
 /** Parses pending member IDs and linked root entries from a real (non-symlink) manifest file. */
@@ -224,7 +228,18 @@ async function writeRealManifestFile(
   if (stat && (stat.isSymbolicLink() || !stat.isFile())) {
     return
   }
-  await fs.writeFile(manifestPath, content, 'utf8')
+  // Renamed into place: a link swapped in after the check is replaced, never written through.
+  const temp = `${manifestPath}.${randomUUID()}.tmp`
+  try {
+    await fs.writeFile(temp, content, {
+      encoding: 'utf8',
+      flag: 'wx',
+      mode: stat ? stat.mode & 0o777 : undefined
+    })
+    await renameFileWithWindowsRetryAsync(temp, manifestPath)
+  } finally {
+    await fs.rm(temp, { force: true })
+  }
 }
 
 /** Merges `fields` into a real (non-symlink) JSON-object manifest and stamps `updatedAt`; a missing or non-object manifest is left alone. */

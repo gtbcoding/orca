@@ -115,10 +115,12 @@ export function verifyExtractedAzureTwinPayload({
   verifyAsarPackageJson(pkg, { expectedVersion, expectedSigningProvider })
 
   const orcaExePath = join(extractDir, 'Orca.exe')
-  if (!existsSync(orcaExePath)) {
-    throw new Error(`Missing ${orcaExePath} in extracted payload`)
+  let peFd
+  try {
+    peFd = openSync(orcaExePath, 'r')
+  } catch (error) {
+    throw new Error(`Missing ${orcaExePath} in extracted payload`, { cause: error })
   }
-  const peFd = openSync(orcaExePath, 'r')
   let pePrefix
   try {
     pePrefix = Buffer.alloc(4096)

@@ -32,6 +32,11 @@ import {
   type PluginManifest
 } from '../../../shared/plugins/manifest/plugin-manifest'
 import { errorMessage } from '../../../shared/errors/error-message'
+import {
+  NodeFileNotRegularError,
+  readNodeFileSyncWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 export type PluginFolderSummary = {
   pluginKey: string
@@ -53,10 +58,22 @@ export type PluginValidationReport = {
   plugin?: PluginFolderSummary
 }
 
+const MAX_MANIFEST_BYTES = 16 * 1024 * 1024
+
 function manifestTextReader(root: string) {
   return (manifestPath: string): string | null => {
     const file = join(root, ...manifestPath.split('/'))
-    return existsSync(file) && statSync(file).isFile() ? readFileSync(file, 'utf8') : null
+    try {
+      const { buffer } = readNodeFileSyncWithinLimit(file, MAX_MANIFEST_BYTES, {
+        regularFileOnly: true
+      })
+      return buffer.toString('utf8')
+    } catch (error) {
+      if (isDefinitiveAbsence(error) || error instanceof NodeFileNotRegularError) {
+        return null
+      }
+      throw error
+    }
   }
 }
 

@@ -1,10 +1,11 @@
-import { readFile, realpath, stat } from 'node:fs/promises'
+import { realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isChromeExtensionId } from '#shared/browser/extensions/browser-extension-url'
 import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { translateMain } from '../../i18n/main-i18n'
 import { isPlainRecord } from '#shared/validation/plain-record'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 // Chromium ExtensionManifest::Location enum values.
 const CHROME_LOCATION_UNPACKED = 4
@@ -33,11 +34,8 @@ async function readJsonObject(
   maxBytes: number
 ): Promise<Record<string, unknown> | null> {
   try {
-    const info = await stat(filePath)
-    if (!info.isFile() || info.size > maxBytes) {
-      return null
-    }
-    const parsed: unknown = parseJsonWithoutByteOrderMark(await readFile(filePath, 'utf8'))
+    const { buffer } = await readNodeFileWithinLimit(filePath, maxBytes, { regularFileOnly: true })
+    const parsed: unknown = parseJsonWithoutByteOrderMark(buffer.toString('utf8'))
     return isPlainRecord(parsed) ? parsed : null
   } catch {
     return null

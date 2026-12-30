@@ -1,6 +1,6 @@
 // Window-only help for Settings › Google: read the team's app file (picked, or spotted landing in
 // Downloads; Orca's own browser hands its download to main directly). Tokens never pass through here.
-import { readFile, stat, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
@@ -14,6 +14,10 @@ import type {
 import { findGoogleKeyInFolder, watchFolderForGoogleKey } from '../google/google-key-download-watch'
 import { translateMain } from '../i18n/main-i18n'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
+import {
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 const FindKeyArgs = lazyZodSchema(() =>
   z.object({
     since: z.number().nonnegative(),
@@ -28,8 +32,13 @@ const SaveArgs = lazyZodSchema(() =>
 )
 
 async function readClientFile(path: string): Promise<GoogleSetupFileResult> {
-  const info = await stat(path)
-  if (info.size > GOOGLE_CLIENT_FILE_MAX_BYTES) {
+  try {
+    const { buffer } = await readNodeFileWithinLimit(path, GOOGLE_CLIENT_FILE_MAX_BYTES)
+    return { ok: true, text: buffer.toString('utf8') }
+  } catch (error) {
+    if (!(error instanceof NodeFileReadTooLargeError)) {
+      throw error
+    }
     return {
       ok: false,
       message: translateMain(
@@ -38,7 +47,6 @@ async function readClientFile(path: string): Promise<GoogleSetupFileResult> {
       )
     }
   }
-  return { ok: true, text: await readFile(path, 'utf8') }
 }
 
 async function pickClientFile(

@@ -18,6 +18,7 @@ import { withAppImageRegistrationLock } from '../appimage/appimage-registration-
 import { getBundledLauncherPath } from '../packaged-assets/bundled-cli-launcher-path'
 import { quotePosixShellDoubleQuotedApostrophe } from '#shared/shell/launch/shell-argument-quoting'
 import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 // Only marked dispatchers may be replaced; user-owned commands must survive repeat starts.
 const DISPATCHER_MARKER = '# orca-serve-bare-orca-dispatcher'
@@ -197,12 +198,14 @@ function insertDispatcherMarker(script: string): string {
   return script.replace('\n', `\n${DISPATCHER_MARKER}\n`)
 }
 
+const MAX_DISPATCHER_BYTES = 64 * 1024
+
 async function isOwnedDispatcher(dispatcherPath: string): Promise<boolean> {
   try {
-    return (
-      (await lstat(dispatcherPath)).isFile() &&
-      (await readFile(dispatcherPath, 'utf8')).split('\n')[1] === DISPATCHER_MARKER
-    )
+    const { buffer } = await readNodeFileWithinLimit(dispatcherPath, MAX_DISPATCHER_BYTES, {
+      noFollow: true
+    })
+    return buffer.toString('utf8').split('\n')[1] === DISPATCHER_MARKER
   } catch {
     return false
   }

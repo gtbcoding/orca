@@ -1,7 +1,7 @@
 import { join, basename } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
-import { readFile, rm, stat } from 'node:fs/promises'
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import {
   dropInheritedOrcaFishHistory,
   fishHistorySessionName,
@@ -14,6 +14,10 @@ import { toLinuxPath } from '#shared/file-access/wsl-paths'
 import { errorMessage } from '#shared/errors/error-message'
 import { getHistoryRoot, getHistoryRootWsl } from './terminal-history-paths'
 import { hashWorktreeId } from './terminal-history-id'
+import {
+  readNodeFileSyncWithinLimit,
+  readNodeFileWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 type ShellKind = 'zsh' | 'bash' | 'fish' | 'pwsh' | 'powershell' | 'cmd' | 'unknown'
 
@@ -124,10 +128,8 @@ export type InstalledMigrationHistoryBlob = { sha256: string; shell: string }
 export function readHistoryMeta(dir: string): HistoryDirMeta | null {
   try {
     const metaPath = join(dir, 'meta.json')
-    if (statSync(metaPath).size > MAX_HISTORY_META_BYTES) {
-      return null
-    }
-    return parseHistoryMeta(dir, readFileSync(metaPath, 'utf-8'))
+    const { buffer } = readNodeFileSyncWithinLimit(metaPath, MAX_HISTORY_META_BYTES)
+    return parseHistoryMeta(dir, buffer.toString('utf8'))
   } catch {
     return null
   }
@@ -136,10 +138,8 @@ export function readHistoryMeta(dir: string): HistoryDirMeta | null {
 export async function readHistoryMetaAsync(dir: string): Promise<HistoryDirMeta | null> {
   try {
     const metaPath = join(dir, 'meta.json')
-    if ((await stat(metaPath)).size > MAX_HISTORY_META_BYTES) {
-      return null
-    }
-    return parseHistoryMeta(dir, await readFile(metaPath, 'utf-8'))
+    const { buffer } = await readNodeFileWithinLimit(metaPath, MAX_HISTORY_META_BYTES)
+    return parseHistoryMeta(dir, buffer.toString('utf8'))
   } catch {
     return null
   }

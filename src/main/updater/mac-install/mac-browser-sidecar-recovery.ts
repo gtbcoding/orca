@@ -1,9 +1,10 @@
-import { lstat, readFile } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { runProcess } from '@orca/process-host'
 import { getRuntimeMetadataPath } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 import type { UpdateInstallBlocker } from '#shared/updater/update-status-types'
 import { getMacUpdateRunningInstances } from './macos-update-running-instances'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 type ProcessRow = {
   pid: number
@@ -67,11 +68,13 @@ async function isOwnedSidecar(profile: string, pid: number, uid: number): Promis
       return false
     }
     const metadataPath = getRuntimeMetadataPath(profile)
-    const metadataInfo = await lstat(metadataPath)
-    if (!metadataInfo.isFile() || metadataInfo.uid !== uid || metadataInfo.size > 64 * 1024) {
+    const { buffer, stats } = await readNodeFileWithinLimit(metadataPath, 64 * 1024, {
+      noFollow: true
+    })
+    if (stats.uid !== uid) {
       return false
     }
-    const metadata: unknown = JSON.parse(await readFile(metadataPath, 'utf8'))
+    const metadata: unknown = JSON.parse(buffer.toString('utf8'))
     return !!metadata && typeof metadata === 'object' && 'pid' in metadata && metadata.pid === pid
   } catch {
     return false

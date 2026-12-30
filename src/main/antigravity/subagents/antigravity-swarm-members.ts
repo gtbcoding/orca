@@ -1,6 +1,6 @@
 // Read and classify Swarm worker state from Antigravity's local members.json snapshot.
 
-import { readFile, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
@@ -10,6 +10,10 @@ import {
   type CachedFileStat
 } from '../transcripts/antigravity-racy-stat'
 import { isFileMissing } from '#shared/errors/errno-code'
+import {
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 const MAX_MEMBERS_BYTES = 256 * 1024
 
@@ -71,9 +75,14 @@ export async function readSwarmMembersFile(
   }
   let text: string
   try {
-    text = await readFile(membersPath, 'utf8')
-  } catch {
-    return { kind: 'error' }
+    const read = await readNodeFileWithinLimit(membersPath, MAX_MEMBERS_BYTES, {
+      regularFileOnly: true,
+      pathStats: st
+    })
+    st = read.stats
+    text = read.buffer.toString('utf8')
+  } catch (error) {
+    return { kind: error instanceof NodeFileReadTooLargeError ? 'invalid' : 'error' }
   }
   const cacheCheck = classifyReadAgainstCache(
     st,

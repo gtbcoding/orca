@@ -7,7 +7,7 @@
  * folder the table doesn't know is traced through its `.git` link to the repo it belongs to.
  */
 import { win32 } from 'node:path'
-import { readFileSync, realpathSync, statSync } from 'node:fs'
+import { realpathSync, statSync } from 'node:fs'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
   buildProjectRuntimeGitRoutes,
@@ -34,6 +34,8 @@ import {
   onWslAutomountRootsChanged,
   wslDrivePathUnderRoots
 } from '../../wsl/filesystem/wsl-automount-root'
+import { readNodeFileSyncWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { MAX_GITFILE_BYTES } from '#shared/git/metadata/gitdir-marker-payload'
 
 export type { ProjectRuntimeGitRouterStore }
 
@@ -188,10 +190,15 @@ function readNearestDotGit(folder: string): { root: string; gitdir: string | nul
   for (let depth = 0; depth < MAX_WALK_DEPTH; depth += 1) {
     const entry = win32.join(current, '.git')
     try {
-      if (statSync(entry).isDirectory()) {
+      const pathStats = statSync(entry)
+      if (pathStats.isDirectory()) {
         return { root: current, gitdir: null }
       }
-      const link = /^gitdir:\s*(.+)$/m.exec(readFileSync(entry, 'utf8'))
+      const { buffer } = readNodeFileSyncWithinLimit(entry, MAX_GITFILE_BYTES, {
+        regularFileOnly: true,
+        pathStats
+      })
+      const link = /^gitdir:\s*(.+)$/m.exec(buffer.toString('utf8'))
       return { root: current, gitdir: link ? link[1].trim() : null }
     } catch {
       // No `.git` here; keep walking up.

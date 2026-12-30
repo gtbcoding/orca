@@ -1,6 +1,8 @@
 import {
   appendFileSync,
   closeSync,
+  constants,
+  fstatSync,
   linkSync,
   lstatSync,
   openSync,
@@ -26,6 +28,10 @@ import {
   type ClaudeProfileReport,
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
+import {
+  NodeFileReadTooLargeError,
+  readNodeFileSyncWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 const HISTORY = 'history.jsonl'
 const PENDING = `${HISTORY}${MERGE_PENDING_SUFFIX}`
@@ -53,6 +59,17 @@ function assertMergeable(size: number, limit: number): void {
   }
 }
 
+function readHistory(file: string): Buffer {
+  try {
+    return readNodeFileSyncWithinLimit(file, MAX_HISTORY_BYTES).buffer
+  } catch (error) {
+    if (error instanceof NodeFileReadTooLargeError) {
+      assertMergeable(error.observedBytes, MAX_HISTORY_BYTES)
+    }
+    throw error
+  }
+}
+
 function historyLines(text: string): string[] {
   assertMergeable(text.length, MAX_HISTORY_CHARACTERS)
   return text.split('\n')
@@ -62,26 +79,21 @@ function appendHistory(destination: string, lines: string[]): void {
   if (lines.length === 0) {
     return
   }
-  const size = statSync(destination).size
-  let separator = false
-  if (size > 0) {
-    const fd = openSync(destination, 'r')
-    try {
-      const tail = Buffer.alloc(1)
-      readSync(fd, tail, 0, 1, size - 1)
-      separator = tail[0] !== 10
-    } finally {
-      closeSync(fd)
-    }
+  const fd = openSync(destination, constants.O_RDWR | constants.O_APPEND)
+  try {
+    const { size } = fstatSync(fd)
+    const tail = Buffer.alloc(1)
+    const separator = size > 0 && readSync(fd, tail, 0, 1, size - 1) === 1 && tail[0] !== 10
+    // Terminate records so Claude's next append starts on its own line.
+    appendFileSync(fd, `${separator ? '\n' : ''}${lines.join('\n')}\n`)
+  } finally {
+    closeSync(fd)
   }
-  // Terminate records so Claude's next append starts on its own line.
-  appendFileSync(destination, `${separator ? '\n' : ''}${lines.join('\n')}\n`)
 }
 
 // Retain the renamed file until a later drain finds no appends from handles opened before the swap.
 function drainHistory(pending: string, destination: string, shared: Set<string>): void {
-  assertMergeable(statSync(pending).size, MAX_HISTORY_BYTES)
-  const content = readFileSync(pending)
+  const content = readHistory(pending)
   const cursor = `${pending}.offset`
   let offset = 0
   let saved = false
@@ -170,8 +182,7 @@ export function mergeClaudeProfilePromptHistory(
     // Bun's writeFileSync truncates after it creates, which could drop a prompt Claude just added.
     appendFileSync(destination, '', { flag: 'ax', mode: 0o600 })
   }
-  assertMergeable(statSync(destination).size, MAX_HISTORY_BYTES)
-  const shared = new Set(historyLines(readFileSync(destination, 'utf8')))
+  const shared = new Set(historyLines(readHistory(destination).toString('utf8')))
   const isCrossVolume = platform === 'win32' && statSync(profile).dev !== statSync(destination).dev
   const pendings: { name: string; generation: number }[] = []
   for (const item of readdirSync(profile, { withFileTypes: true })) {

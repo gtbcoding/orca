@@ -869,10 +869,12 @@ module.exports = {
 // Stamp the effective channel version where node-mode CLI code can read it.
 function stampPackagedCliVersion(resourcesDir, version) {
   const packageJsonPath = join(resourcesDir, 'app.asar.unpacked', 'out', 'package.json')
-  if (!existsSync(packageJsonPath)) {
-    throw new Error(`Missing unpacked CLI package boundary: ${packageJsonPath}`)
+  let packageJson
+  try {
+    packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8'))
+  } catch (error) {
+    throw new Error(`Missing unpacked CLI package boundary: ${packageJsonPath}`, { cause: error })
   }
-  const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8'))
   writeFileSync(packageJsonPath, `${JSON.stringify({ ...packageJson, version }, null, 2)}\n`)
 }
 

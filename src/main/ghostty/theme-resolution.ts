@@ -1,9 +1,9 @@
 import { homedir, platform } from 'node:os'
 import path from 'node:path'
-import { readFile, stat } from 'node:fs/promises'
 import { ghosttyConfigHome } from './discovery'
 import { parseGhosttyConfig } from './parser'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 // Bound theme reads to keep large or misidentified files out of main-process memory.
 const MAX_THEME_BYTES = 262_144
@@ -90,11 +90,10 @@ function themeColorsFromContent(content: string): ThemeColors {
 async function readThemeColors(themePath: string): Promise<ThemeReadResult> {
   let content: string
   try {
-    const info = await stat(themePath)
-    if (!info.isFile() || info.size > MAX_THEME_BYTES) {
-      return { status: 'invalid' }
-    }
-    content = await readFile(themePath, 'utf-8')
+    const { buffer } = await readNodeFileWithinLimit(themePath, MAX_THEME_BYTES, {
+      regularFileOnly: true
+    })
+    content = buffer.toString('utf8')
   } catch (err) {
     return { status: isDefinitiveAbsence(err) ? 'missing' : 'invalid' }
   }

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 export const PASS_CACHE_PATH = '.cache/check-changed.json'
@@ -30,7 +30,7 @@ function splitNullDelimited(output) {
 
 function readIfFile(file) {
   try {
-    return statSync(file).isFile() ? readFileSync(file) : null
+    return readFileSync(file)
   } catch {
     return null
   }

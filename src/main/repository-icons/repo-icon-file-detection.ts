@@ -1,18 +1,18 @@
-import { open, stat } from 'node:fs/promises'
 import { buildImageDataUri } from '../../shared/file-preview/image-data-uri'
 import {
   MAX_REPO_ICON_UPLOAD_BYTES,
   type RepoIcon
 } from '../../shared/repository/appearance/repo-icon'
-import {
-  LOCAL_READ_OPEN_FLAGS,
-  readLocalFileBounded
-} from '../filesystem/local-file-io/local-regular-file-read'
 import type { ExecutionHostFilesystemRoute } from '../providers/execution-host-provider-dispatch'
 import { detectImageFileSignature } from '../../shared/file-content/image-file-signature'
 import { extractIconHrefs } from './repo-icon-source-href'
 import { iconHrefCandidates } from './repo-icon-href-candidates'
 import { joinWorktreeRelativePath } from '../filesystem/runtime-relative-paths'
+import {
+  NodeFileNotRegularError,
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 // Keep add-repo probes limited to conventional paths.
 const REPO_ICON_FILE_STEMS = [
@@ -89,20 +89,13 @@ export async function readLocalIconFile(
   limit: number
 ): Promise<Buffer | null> {
   const filePath = joinWorktreeRelativePath(repoPath, relativePath)
-  // Skip large files and devices before opening. A build can still grow the file during the read.
-  const info = await stat(filePath)
-  if (!info.isFile() || info.size > limit) {
-    return null
-  }
-  const handle = await open(filePath, LOCAL_READ_OPEN_FLAGS)
   try {
-    const opened = await handle.stat()
-    if (!opened.isFile()) {
+    return (await readNodeFileWithinLimit(filePath, limit, { regularFileOnly: true })).buffer
+  } catch (error) {
+    if (error instanceof NodeFileNotRegularError || error instanceof NodeFileReadTooLargeError) {
       return null
     }
-    return await readLocalFileBounded(handle, limit, opened.size)
-  } finally {
-    await handle.close()
+    throw error
   }
 }
 
