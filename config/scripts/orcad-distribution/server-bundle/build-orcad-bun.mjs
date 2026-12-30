@@ -50,7 +50,7 @@ import { computeOrcadFullVersion } from './orcad-artifact-version.mjs'
 import { detectBunAotSupport, detectHostLinuxLibc } from './orcad-bun-host-support.mjs'
 import { findOrcadNativeHelper } from './orcad-native-helper-lookup.mjs'
 import { assertSafeOrcadBunOutDir } from './orcad-bun-out-dir-guard.mjs'
-import { stageOrcadMacosSqlite, verifyOrcadSqlite } from './orcad-bundled-sqlite.mjs'
+import { verifyOrcadSqlite } from './orcad-bundled-sqlite.mjs'
 import { stageOrcadMobileWebBundle } from './orcad-mobile-web-bundle.mjs'
 import { stageOrcadPdfCharacterMaps } from './orcad-pdf-character-maps.mjs'
 import { stageOrcadWindowsCliLauncher } from './orcad-windows-cli-launcher.mjs'
@@ -73,8 +73,6 @@ function argValue(flag) {
 }
 
 const SERVER_TARGET_TO_BUN_TARGET = {
-  'darwin-arm64': 'bun-darwin-arm64',
-  'darwin-x64': 'bun-darwin-x64-baseline',
   'linux-arm64-glibc': 'bun-linux-arm64',
   'linux-x64-glibc': 'bun-linux-x64-baseline',
   'linux-arm64-musl': 'bun-linux-arm64-musl',
@@ -102,9 +100,7 @@ const isWindowsTarget = bunTarget ? bunTarget.includes('windows') : process.plat
 const targetPlatform = bunTarget
   ? bunTarget.includes('windows')
     ? 'win32'
-    : bunTarget.includes('darwin')
-      ? 'darwin'
-      : 'linux'
+    : 'linux'
   : process.platform
 const targetArch = bunTarget ? (bunTarget.includes('arm64') ? 'arm64' : 'x64') : process.arch
 
@@ -240,8 +236,7 @@ for (const [crateName, binName, required] of [
   ['provider-exec', 'orca-provider-exec', !isWindowsTarget],
   ...(orcadTargetShipsWorktreeCowClone(serverTarget)
     ? [['worktree-cow-clone', 'orca-worktree-cow-clone', true]]
-    : []),
-  ...(targetPlatform === 'darwin' ? [['process-query-macos', 'orca-process-query', true]] : [])
+    : [])
 ]) {
   let source = resolveRustBinary(crateName, binName)
   if (!source && crateName === 'journal-file-lock' && isHostTarget) {
@@ -261,20 +256,6 @@ for (const [crateName, binName, required] of [
       { glibcFloor: 'server' }
     )
   }
-  if (!source && crateName === 'process-query-macos' && process.platform === 'darwin') {
-    const buildQuery = spawnSync(
-      process.execPath,
-      [
-        join(ROOT, 'config/scripts/native-build/macos/build-process-query-macos.mjs'),
-        '--target',
-        `darwin-${targetArch}`
-      ],
-      { cwd: ROOT, stdio: 'inherit' }
-    )
-    if (buildQuery.status === 0) {
-      source = resolveRustBinary(crateName, binName)
-    }
-  }
   if (!source) {
     if (required) {
       throw new Error(
@@ -289,15 +270,6 @@ for (const [crateName, binName, required] of [
     chmodSync(dest, 0o755)
   }
   verifyNativeBinaryFormat(dest, targetPlatform, targetArch, formatOptions)
-}
-
-if (targetPlatform === 'darwin') {
-  await stageOrcadMacosSqlite({
-    orcadBinPath,
-    serverTarget,
-    targetArch,
-    binDir: process.env.ORCAD_RUST_BIN_DIR ?? join(ROOT, 'out', 'orcad-rust-bins')
-  })
 }
 
 // 3. Build child worker scripts flat beside `orcad` and the bundled `orca` CLI entry.

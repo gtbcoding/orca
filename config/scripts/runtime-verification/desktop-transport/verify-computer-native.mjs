@@ -8,17 +8,6 @@ import { join, resolve } from 'node:path'
 const repoRoot = resolve(import.meta.dirname, '../../..', '..')
 const checks = [
   {
-    name: 'macOS Swift renderer/provider tests',
-    command: 'swift',
-    args: [
-      'test',
-      '--package-path',
-      'native/computer-use-macos',
-      ...(process.env.GITHUB_ACTIONS === 'true' ? ['--disable-index-store'] : [])
-    ],
-    enabled: process.platform === 'darwin'
-  },
-  {
     name: 'Linux portal file tests',
     command: 'python3',
     args: ['native/computer-use-linux/runtime_render_test.py'],
@@ -61,11 +50,6 @@ const checks = [
     name: 'Windows provider handshake',
     run: verifyWindowsProviderHandshake,
     enabled: process.platform === 'win32'
-  },
-  {
-    name: 'macOS helper app bundle and signature',
-    run: verifyMacOSHelperApp,
-    enabled: process.platform === 'darwin'
   }
 ]
 
@@ -115,24 +99,6 @@ function hasCommand(command) {
   return result.status === 0
 }
 
-function verifyMacOSHelperApp() {
-  const appPath = join(
-    repoRoot,
-    'native',
-    'computer-use-macos',
-    '.build',
-    'release',
-    'Orca Computer Use.app'
-  )
-  if (!existsSync(appPath)) {
-    console.error(
-      `[computer-native] missing helper app at ${appPath}; run pnpm build:computer-macos`
-    )
-    return false
-  }
-  return run('codesign', ['--verify', '--deep', '--strict', appPath])
-}
-
 function verifyWindowsProviderHandshake() {
   const dir = mkdtempSync(join(tmpdir(), 'orca-computer-use-verify-'))
   const operationPath = join(dir, 'operation.json')
@@ -168,18 +134,6 @@ function verifyWindowsProviderHandshake() {
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
-}
-
-function run(command, args) {
-  if (!hasCommand(command)) {
-    console.log(`[computer-native] skip ${command}: command not found`)
-    return true
-  }
-  const result = spawnSync(command, args, {
-    cwd: repoRoot,
-    stdio: 'inherit'
-  })
-  return result.status === 0 && !result.error
 }
 
 function quoteShell(value) {

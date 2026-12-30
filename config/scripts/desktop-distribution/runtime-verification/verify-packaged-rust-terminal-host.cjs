@@ -3,7 +3,6 @@
 const { existsSync } = require('node:fs')
 const { spawnSync } = require('node:child_process')
 const { join } = require('node:path')
-const { macCommandPrefixForArch } = require('./verify-packaged-daemon-entry.cjs')
 
 const RUST_TERMINAL_HOST_VERSION_RE = /^orca-terminal-host \d+\.\d+\.\d+/
 
@@ -14,9 +13,6 @@ function commandPrefixForTarget(
   hostPlatform = process.platform,
   hostArch = process.arch
 ) {
-  if (platform === 'darwin' && hostPlatform === 'darwin') {
-    return macCommandPrefixForArch(arch, run)
-  }
   if (platform === hostPlatform && arch === hostArch) {
     return []
   }
@@ -25,7 +21,7 @@ function commandPrefixForTarget(
 
 /**
  * Smoke-tests the packaged Rust `orca-terminal-host` binary (`Resources/bin/orca-terminal-host[.exe]`)
- * by invoking `--version` (after signing on macOS so hardened runtime / code signature are exercised).
+ * by invoking `--version`.
  */
 function verifyPackagedRustTerminalHostBoots(
   resourcesDir,

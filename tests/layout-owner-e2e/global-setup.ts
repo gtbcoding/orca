@@ -5,8 +5,6 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import { assertMacGuiLaunchAllowed } from '../../config/scripts/gui-launch/macos-gui-launch-preflight.mjs'
-import { prepareE2ESocketOwnerHelper } from './helpers/e2e-socket-owner-helper'
 
 export const E2E_TEST_REPO_PATH_FILE_ENV = 'ORCA_E2E_TEST_REPO_PATH_FILE'
 const RUN_TEST_REPO_PATH_FILE =
@@ -33,7 +31,6 @@ const CLI_E2E_BUILD_TIMEOUT_MS = 120_000
 const WEB_E2E_BUILD_TIMEOUT_MS = 300_000
 
 export default function globalSetup(): void {
-  assertMacGuiLaunchAllowed()
   // Why: workers and teardown need this run's path, never another concurrent run's.
   process.env[E2E_TEST_REPO_PATH_FILE_ENV] = TEST_REPO_PATH_FILE
   const root = process.cwd()
@@ -87,7 +84,6 @@ export default function globalSetup(): void {
       console.error('[e2e] Web client build complete.')
     }
   }
-  prepareE2ESocketOwnerHelper(root)
 
   const testRepoDir = seedTestRepository()
   writeFileSync(TEST_REPO_PATH_FILE, testRepoDir)

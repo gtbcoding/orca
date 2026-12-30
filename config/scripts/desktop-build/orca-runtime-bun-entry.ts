@@ -6,17 +6,12 @@ import {
 } from '../../../src/shared/runtime/orcad-internal-child'
 import { enableZodJitlessForBunAot } from '../../../src/shared/schema/lazy-zod-schema'
 import { excludeReservedMemoryFromCoreDumps } from './orca-runtime-core-dump'
-import { probeSqlite, loadBundledSqlite } from './orca-runtime-sqlite'
+import { probeSqlite } from './orca-runtime-sqlite'
 
 excludeReservedMemoryFromCoreDumps()
 enableZodJitlessForBunAot()
 
 async function runCli(args: readonly string[]): Promise<void> {
-  try {
-    loadBundledSqlite()
-  } catch {
-    // Most commands never open a database; Bun reports the failed library to any that does.
-  }
   process.argv = [process.argv[0] ?? process.execPath, process.execPath, ...args]
   const cliCwd =
     typeof process.env.ORCA_CLI_CWD === 'string' && process.env.ORCA_CLI_CWD.length > 0
@@ -43,7 +38,6 @@ async function bootDesktopBunAotRuntime(): Promise<void> {
     const childName = process.argv[3] ?? ''
     const remainingArgs = process.argv.slice(4)
     if (childName === 'sqlite-probe') {
-      loadBundledSqlite()
       process.stdout.write(`${probeSqlite()}\n`)
       return
     }
@@ -59,7 +53,6 @@ async function bootDesktopBunAotRuntime(): Promise<void> {
     if (process.env.BUN_OPTIONS === '--smol') {
       delete process.env.BUN_OPTIONS
     }
-    loadBundledSqlite()
     const { dispatchOrcadInternalMainChild } =
       await import('../orcad-distribution/server-bundle/orcad-internal-child-dispatch')
     await dispatchOrcadInternalMainChild(childName, remainingArgs)

@@ -1,17 +1,8 @@
 // Desktop deployment template ships JS/addons for every target, with no Node runtime; SSH/managed deployments materialize its slots.
 // Reseal SignPath-modified binaries: node config/scripts/orcad-distribution/template/packaged-orcad-template.cjs --reseal-signed <appDir> <signedListFile>.
 const { createHash } = require('node:crypto')
-const {
-  closeSync,
-  existsSync,
-  openSync,
-  readFileSync,
-  readSync,
-  readdirSync,
-  renameSync,
-  writeFileSync
-} = require('node:fs')
-const { basename, join, relative, resolve, sep } = require('node:path')
+const { existsSync, readFileSync, renameSync, writeFileSync } = require('node:fs')
+const { join, resolve } = require('node:path')
 const {
   ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_TEMPLATE_MANIFEST_FILENAME,
@@ -20,7 +11,6 @@ const {
 const { verifyPackagedOrcadTemplate } = require('./verify-packaged-orcad-template.cjs')
 const {
   compactPackagedOrcadRipgrep,
-  resealSignedDarwinPackagedRipgrep,
   resealSignedPackagedRipgrep
 } = require('./compact-packaged-orcad-ripgrep.cjs')
 const { compactPackagedOrcadTemplate } = require('./compact-packaged-orcad-template.cjs')
@@ -36,17 +26,6 @@ const orcadTemplateNodeModulesExtraResource = {
   from: `${orcadTemplateExtraResource.from}/node_modules`,
   to: `${ORCAD_TEMPLATE_RESOURCE_DIR}/node_modules`
 }
-// Exclude whole tree from automatic codesign (ELF/PE); afterPack signs darwin files and reseals their hashes before app signing.
-const orcadTemplateMacSignIgnore = ['/orcad-template/']
-
-/** Only the orcad server binary gets the app entitlements; template helpers sign with defaults. */
-function orcadTemplateMacEntitlements(binaryPath, appEntitlementsPath) {
-  return basename(binaryPath) === 'orcad' ? appEntitlementsPath : undefined
-}
-
-// Mach-O thin (both byte orders, 32/64-bit) and fat headers.
-const MACH_O_MAGICS = new Set(['feedface', 'feedfacf', 'cefaedfe', 'cffaedfe', 'cafebabe'])
-
 /** Release packaging sets it; dev and local builds may ship without the template. */
 function isOrcadTemplateRequired(env = process.env) {
   return env.ORCA_REQUIRE_ORCAD_TEMPLATE === '1'
@@ -94,31 +73,6 @@ function stampPackagedOrcadTemplateVersion(templateDir, version) {
   resealOrcadTemplateManifest(templateDir, [ORCAD_CLI_PACKAGE_FILENAME])
 }
 
-function isMachO(path) {
-  const fd = openSync(path, 'r')
-  try {
-    const header = Buffer.alloc(4)
-    return readSync(fd, header, 0, 4, 0) === 4 && MACH_O_MAGICS.has(header.toString('hex'))
-  } finally {
-    closeSync(fd)
-  }
-}
-
-/** Template-relative paths of the darwin targets' Mach-O files, which macOS signing rewrites. */
-function findOrcadTemplateMachOFiles(templateDir) {
-  const targetsDir = join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR)
-  return readdirSync(targetsDir)
-    .filter((target) => target.startsWith('darwin-'))
-    .flatMap((target) =>
-      readdirSync(join(targetsDir, target), { recursive: true, withFileTypes: true })
-        .filter((entry) => entry.isFile() && isMachO(join(entry.parentPath, entry.name)))
-        .map((entry) =>
-          relative(templateDir, join(entry.parentPath, entry.name)).split(sep).join('/')
-        )
-    )
-    .sort()
-}
-
 // Reseal only signer-named files; verify all others against build hashes so resealing cannot launder unrelated changes.
 function resealOrcadTemplateManifest(templateDir, signedPaths) {
   const manifestPath = join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME)
@@ -157,39 +111,20 @@ function resealOrcadTemplateManifest(templateDir, signedPaths) {
   writeFileAtomic(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
 }
 
-// Notarization requires Developer ID on nested Mach-O: afterPack signs, reseals and verifies exact shipped bytes.
 async function finalizePackagedOrcadTemplate(resourcesDir, options) {
-  const { platform, version, env = process.env, signMacBinary } = options
+  const { version, env = process.env } = options
   const templateDir = join(resourcesDir, ORCAD_TEMPLATE_RESOURCE_DIR)
   if (!existsSync(templateDir)) {
     if (isOrcadTemplateRequired(env)) {
       throw new Error(`Packaged app is missing the orcad deployment template: ${templateDir}`)
     }
     console.log('[packaged-orcad-template] skipped: this build ships no orcad template')
-    return { signedDarwinRipgrep: false }
+    return
   }
-  // Deduplicate byte-identical ripgrep (including darwin-*) before macOS signing rewrites Mach-O bytes.
   compactPackagedOrcadRipgrep(resourcesDir)
   stampPackagedOrcadTemplateVersion(templateDir, version)
-  let signedDarwinRipgrep = false
-  if (platform === 'darwin') {
-    for (const rgArch of ['darwin-x64', 'darwin-arm64']) {
-      const rgPath = join(resourcesDir, 'ripgrep', rgArch, 'rg')
-      if (existsSync(rgPath)) {
-        await signMacBinary(rgPath)
-        signedDarwinRipgrep = true
-      }
-    }
-    resealSignedDarwinPackagedRipgrep(resourcesDir)
-    const machO = findOrcadTemplateMachOFiles(templateDir)
-    for (const path of machO) {
-      await signMacBinary(join(templateDir, ...path.split('/')))
-    }
-    resealOrcadTemplateManifest(templateDir, machO)
-  }
   referencePackagedOrcadBrowser(resourcesDir)
   compactPackagedOrcadTemplate(resourcesDir)
-  return { signedDarwinRipgrep }
 }
 
 /** `inner-signing-list.txt` lines are app-relative Windows paths; keep the template's. */
@@ -223,12 +158,9 @@ module.exports = {
   ORCAD_TEMPLATE_RESOURCE_DIR,
   assertOrcadTemplateBuilt,
   finalizePackagedOrcadTemplate,
-  findOrcadTemplateMachOFiles,
   isOrcadTemplateRequired,
   orcadTemplateExtraResource,
   orcadTemplateNodeModulesExtraResource,
-  orcadTemplateMacEntitlements,
-  orcadTemplateMacSignIgnore,
   resealOrcadTemplateManifest,
   resealSignedWindowsApp,
   stampPackagedOrcadTemplateVersion
