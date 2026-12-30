@@ -67,11 +67,12 @@ export function verifyPackageCliBin({
     )
   }
 
-  if (process.platform !== 'win32' && (stats.mode & 0o111) === 0) {
+  const { mode } = statSync(binPath)
+  if (process.platform !== 'win32' && (mode & 0o111) === 0) {
     if (!fixExecutable) {
       throw new Error(`bin.orca target is not executable: ${binTarget}`)
     }
-    chmodSync(binPath, stats.mode | 0o755)
+    chmodSync(binPath, mode | 0o755)
   }
 
   if (runHelp) {

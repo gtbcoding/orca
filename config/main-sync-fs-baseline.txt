@@ -14,7 +14,7 @@
 2 src/main/agent-launch/trust/agent-trust-path-canonicalization.ts # moved out of agent-trust-presets.ts (its count dropped by 2) so the Codex trust worker shares it
 11 src/main/agent-launch/trust/agent-trust-presets.ts
 1 src/main/ai-vault-search/worker/session-search-worker-client.ts
-4 src/main/ai-vault/parse-cache/session-parse-cache-legacy-json.ts
+2 src/main/ai-vault/parse-cache/session-parse-cache-legacy-json.ts
 2 src/main/ai-vault/parse-cache/session-parse-cache-version-files.ts # once per scanner-child database open: list and stat the few cache files; not Electron main
 1 src/main/ai-vault/scan-service/session-scanner-service-spawn.ts
 3 src/main/ai-vault/scanners/omp/omp-session-root.ts # small fixed profile-dir probes mirroring OMP dirs.ts; one readdir + per-profile candidate checks, not a per-file sweep
@@ -61,11 +61,11 @@
 1 src/main/claude-accounts/profiles/routing/claude-observed-config-dirs.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-launch-preparation.ts
 5 src/main/claude-accounts/profiles/routing/claude-profile-router.ts
-26 src/main/claude-accounts/profiles/setup/claude-profile-prompt-history.ts
+22 src/main/claude-accounts/profiles/setup/claude-profile-prompt-history.ts
 4 src/main/claude-accounts/profiles/setup/claude-profile-provisioning.ts
 1 src/main/claude-accounts/profiles/setup/claude-profile-settings.ts
 3 src/main/claude-accounts/profiles/setup/claude-profile-setup.ts # Only the setup worker checks for both the marker and home before resuming deferred hooks.
-11 src/main/claude-accounts/profiles/setup/claude-profile-sharing.ts
+8 src/main/claude-accounts/profiles/setup/claude-profile-sharing.ts
 3 src/main/claude-accounts/sign-in/claude-account-folder.ts
 3 src/main/claude/agent-view/agent-view-install.ts
 1 src/main/claude/hook-service.ts
@@ -98,7 +98,7 @@
 8 src/main/codex-accounts/runtime-home/credentials/shared-runtime-auth-file.ts # +1 stat only before deleting a mirror login on a system logout, so an unreadable auth.json is not taken for one (#45264)
 4 src/main/codex-accounts/runtime-home/credentials/shared-runtime-auth-provenance.ts # +1 readFileSync in persist to skip unchanged atomic writes/renames; stays sync so account switches cannot interleave (#55403)
 21 src/main/codex-accounts/runtime-home/credentials/system-default-auth-mirror.ts
-18 src/main/codex-accounts/runtime-home/legacy-host/legacy-codex-home-migration.ts
+16 src/main/codex-accounts/runtime-home/legacy-host/legacy-codex-home-migration.ts
 2 src/main/codex-accounts/runtime-home/legacy-host/legacy-shared-auth-migration.ts
 1 src/main/codex-accounts/runtime-home/routing/host-account-selection.ts
 1 src/main/codex-accounts/runtime-home/routing/host-selection-sync.ts
@@ -181,7 +181,7 @@
 6 src/main/emulator/android/scrcpy-server-download.ts
 1 src/main/emulator/emulator-probe.ts
 2 src/main/emulator/serve-sim-detached-session.ts
-7 src/main/emulator/serve-sim-execution.ts
+2 src/main/emulator/serve-sim-execution.ts
 19 src/main/emulator/serve-sim-runtime-materializer.ts # once per session on the first simulator command: compare bundled and cached serve-sim manifests (+2, #50283)
 12 src/main/external-editors/external-editor-launch.ts
 12 src/main/filesystem/atomic-file-publication.ts
@@ -196,17 +196,17 @@
 1 src/main/filesystem/watcher-process/supervision/parcel-watcher-supervisor-subscribe.ts
 1 src/main/filesystem/watcher-process/watcher-event-root-path-rewrite.ts
 4 src/main/git/repositories/discovery/repo-detection.ts
-13 src/main/git/repositories/discovery/repo-git-marker-scan.ts
+12 src/main/git/repositories/discovery/repo-git-marker-scan.ts
 1 src/main/google/google-pdf-text-client.ts
 1 src/main/google/google-setup-runs.ts
 2 src/main/google/google-trigger-state.ts
 3 src/main/grok/grok-hook-owners.ts
 4 src/main/grok/grok-hook-symlink-cleanup-marker.ts
 4 src/main/grok/hook-service.ts
-8 src/main/hang-watchdog/hang-detection-marker.ts
+6 src/main/hang-watchdog/hang-detection-marker.ts
 1 src/main/hang-watchdog/hang-watchdog-worker-path.ts
 1 src/main/hang-watchdog/previous-hang-detection.ts
-9 src/main/hang-watchdog/renderer-hang-records.ts
+7 src/main/hang-watchdog/renderer-hang-records.ts
 1 src/main/hermes/hermes-default-home.ts
 7 src/main/hermes/hermes-home-filesystem.ts # install-time active-profile lookup (startup/toggle only)
 2 src/main/hermes/hook-service.ts
@@ -223,7 +223,7 @@
 3 src/main/linear/accounts/linear-legacy-viewer-store.ts
 1 src/main/macos-permissions/macos-tcc-prompt-notice.ts
 1 src/main/managed-data-accounts/credential-capture.ts
-18 src/main/managed-data-accounts/profile-removal.ts
+16 src/main/managed-data-accounts/profile-removal.ts
 10 src/main/managed-data-accounts/service.ts
 1 src/main/managed-server/activation/orcad-held-fence-tokens.ts
 12 src/main/mimo/hook-service.ts
@@ -232,10 +232,9 @@
 2 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
 1 src/main/native-chat/agent-session-journal/database/journal-host-database.ts
 2 src/main/node-runtime/managed-runtime-release-install.ts
-5 src/main/node-runtime/managed-runtime-release.ts
-11 src/main/notebook/python-environments.ts
+3 src/main/node-runtime/managed-runtime-release.ts
+10 src/main/notebook/python-environments.ts
 1 src/main/observability/bounded-log-file-writer.ts
-2 src/main/observability/bundle.ts
 6 src/main/observability/local-file-sink.ts
 1 src/main/opencode/opencode-private-server.ts
 14 src/main/opencode/status-hooks/hook-service.ts
@@ -303,7 +302,7 @@
 2 src/main/persistence/moving-wsl-projects/terminal-state/wsl-move-slept-spool-sweep.ts
 5 src/main/persistence/preferences/active-view-preference.ts
 5 src/main/persistence/profile-state/access/profile-state-access-identity.ts
-12 src/main/persistence/profile-state/access/profile-state-access-owner.ts
+10 src/main/persistence/profile-state/access/profile-state-access-owner.ts
 3 src/main/persistence/profile-state/access/profile-state-access.ts
 2 src/main/persistence/profile-state/backup/profile-state-backup-path.ts
 2 src/main/persistence/profile-state/backup/profile-state-backup-worker.ts
@@ -332,11 +331,9 @@
 2 src/main/persistence/restoring-sessions/floating-workspace-normalization.ts
 8 src/main/pi/managed-extensions/legacy-omp-overlay-migration.ts
 5 src/main/pi/managed-extensions/titlebar-extension-service.ts
-3 src/main/plugins/appearance/plugin-appearance-service.ts
 2 src/main/plugins/development/plugin-dev-watcher.ts
 1 src/main/plugins/installation/plugin-install.ts
 1 src/main/plugins/panels/plugin-source-transpile-client.ts
-2 src/main/plugins/storage/plugin-storage-store.ts
 1 src/main/plugins/testing/plugin-editor-static-check.ts
 1 src/main/plugins/workers/parent-process/plugin-host-process.ts
 1 src/main/ports/port-scan-command-client.ts
@@ -353,10 +350,10 @@
 3 src/main/pty/history/fish-history-session.ts
 4 src/main/pty/history/terminal-history-deletion.ts
 2 src/main/pty/history/terminal-history-paths.ts
-5 src/main/pty/history/terminal-history.ts
+3 src/main/pty/history/terminal-history.ts
 1 src/main/pty/process-retirement/posix-pty-process-table.ts
 12 src/main/pty/scrollback/overlay-mirror.ts
-7 src/main/pty/scrollback/terminal-scrollback-snapshots.ts
+5 src/main/pty/scrollback/terminal-scrollback-snapshots.ts
 2 src/main/pty/shell-startup/codex-shell-launch-preflight.ts
 4 src/main/pty/shell-startup/git-bash.ts
 3 src/main/pty/shell-startup/legacy-terminal-posix-tombstone.ts
@@ -379,7 +376,7 @@
 1 src/main/runtime/client/navigation/desktop-chat-creation-history.ts
 9 src/main/runtime/host-instance-identity.ts
 2 src/main/runtime/mobile-cloud-relay/pairing/relay-revoke-outbox.ts
-5 src/main/runtime/mobile-cloud-relay/region-selection/relay-region-preference.ts
+3 src/main/runtime/mobile-cloud-relay/region-selection/relay-region-preference.ts
 1 src/main/runtime/orchestration/db/orchestration-database.ts
 3 src/main/runtime/orchestration/db/orchestration-db-file.ts # one-shot set-aside of a corrupt database at open: copy while the failed connection is open (its close checkpoints the WAL away), remove after close
 2 src/main/runtime/push/push-unregister-outbox.ts
@@ -389,7 +386,7 @@
 2 src/main/runtime/rpc/server/pairing/device-registry-corruption.ts
 2 src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts
 1 src/main/runtime/rpc/server/pairing/device-registry-file-read.ts
-3 src/main/runtime/rpc/server/pairing/e2ee-keypair.ts
+1 src/main/runtime/rpc/server/pairing/e2ee-keypair.ts
 3 src/main/runtime/rpc/server/runtime-metadata.ts
 2 src/main/runtime/rpc/server/runtime-rpc-socket-metadata.ts
 5 src/main/runtime/rpc/transports/unix-socket-transport.ts
@@ -408,7 +405,7 @@
 2 src/main/sqlite/versioned-cache-database.ts
 1 src/main/ssh/authentication/ssh-auth-resolution.ts
 2 src/main/ssh/config/ssh-config-alias-claim.ts
-5 src/main/ssh/config/ssh-config-include-expander.ts
+3 src/main/ssh/config/ssh-config-include-expander.ts
 1 src/main/ssh/config/ssh-config-parser.ts
 3 src/main/ssh/system-transport/file-transfer/system-ssh-sftp-transfer.ts
 2 src/main/ssh/system-transport/ssh-control-socket.ts
@@ -457,7 +454,7 @@
 3 src/main/workspace-hooks/hooks.ts
 2 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
 2 src/main/workspaces/creation/local/create-local-worktree.ts
-3 src/main/workspaces/execution-host/project-runtime-git-router.ts
+2 src/main/workspaces/execution-host/project-runtime-git-router.ts
 1 src/main/workspaces/space-analysis/workspace-space-scan-worker-client.ts
 1 src/main/wsl/execution/wsl-executable-path.ts
 1 src/main/wsl/execution/wsl-interop-spawn-directory.ts
@@ -476,7 +473,6 @@
 9 src/shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-cursor.ts
 1 src/shared/agent-hook-listener/providers/codex/codex-subagent-roster.ts
 3 src/shared/agent-hook-listener/providers/grok/grok-session-paths.ts
-2 src/shared/agent-hook-listener/providers/jcode/jcode-session-files.ts
 1 src/shared/agent-hook-listener/providers/muse/muse-session-log.ts
 4 src/shared/agent-hook-listener/reverse-file-region-scan.ts
 3 src/shared/agent-hook-listener/transcript-reader.ts
@@ -487,10 +483,10 @@
 10 src/shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write.ts
 5 src/shared/agent-launch/plugins/opencode/opencode-tui-config-registration.ts
 1 src/shared/agent-launch/plugins/opencode/opencode-tui-plugin-install.ts
-4 src/shared/agent-launch/startup/omp-fresh-config.ts
+3 src/shared/agent-launch/startup/omp-fresh-config.ts
 2 src/shared/desktop-distribution/appimage/appimage-cache-identity.ts
 2 src/shared/file-access/real-path-sync.ts
-6 src/shared/file-content/node-bounded-file-reader.ts
+7 src/shared/file-content/node-bounded-file-reader.ts # lstatSync only for reads that refuse links; callers dropped their own
 5 src/shared/file-content/node-file-content-equality.ts
 3 src/shared/file-write/windows-retry-file-operations.ts # removeFileWithWindowsRetry: the rmSync moved here from rolling-file-backup.ts, which dropped one
 1 src/shared/file-write/windows-transient-lock-removal.ts
@@ -512,7 +508,7 @@
 1 src/shared/secure-storage/secure-path-metadata-snapshot.ts
 2 src/shared/secure-storage/secure-path-windows-acl.ts
 2 src/shared/secure-storage/windows-security-addon.ts
-5 src/shared/shell/command-resolution/cli-fs-reads.ts
+3 src/shared/shell/command-resolution/cli-fs-reads.ts
 3 src/shared/shell/launch/cli-runtime-pairing-inputs.ts
 5 src/shared/shell/launch/startup-command-staging.ts
 2 src/shared/speech/native-recognizer/speech-recognizer-package.ts
