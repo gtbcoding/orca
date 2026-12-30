@@ -134,7 +134,7 @@
       "fullPageView": "Diese Seite hat keine Zeile in der Seitenleiste",
       "archived": "Archivierte Arbeitsbereiche werden in der Seitenleiste nicht aufgeführt",
       "botsOff": "Die Seitenleiste zeigt keine Bots an, daher fehlt auch dieser Bot in der Liste",
-      "projectsHidden": "Bereich „Projekte“ einblenden, um diesen Arbeitsbereich anzuzeigen",
+      "projectsHidden": "Bereich „{{section}}“ einblenden, um diesen Arbeitsbereich anzuzeigen",
       "botHidden": "Dieser Bot ist pausiert und durch die Bot-Optionen ausgeblendet",
       "renameBotPage": "Die Seite eines Bots oder einer Gruppe ist kein Worktree. Zum Umbenennen „Umbenennen“ im Menü der Zeile verwenden.",
       "renameUnlisted": "Dieser Arbeitsbereich wird gerade nicht in der Seitenleiste aufgeführt und kann dort daher nicht umbenannt werden."
@@ -1203,8 +1203,8 @@
       "open": "Einstellungen der Seitenleiste",
       "intro": {
         "title": "Gestalte deine Seitenleiste",
-        "body": "Zeige nur die Bereiche, die du nutzt: Projekte, Bots oder die neue Threads-Ansicht.",
-        "bodyWithoutThreads": "Zeige nur die Bereiche, die du nutzt: Projekte oder Bots.",
+        "body": "Zeige nur die Bereiche, die du nutzt. Probiere die neue Threads-Ansicht aus.",
+        "bodyWithoutThreads": "Zeige nur die Bereiche, die du nutzt.",
         "notNow": "Nicht jetzt",
         "preview": "Ausprobieren",
         "previewTitle": "Wähle deine Bereiche",
@@ -2845,7 +2845,12 @@
       "signInFailedDetail": "Der Browser hat sie trotzdem geöffnet. Dort anmelden, um fortzufahren."
     },
     "mobile": {
-      "teamDisabledRelay": "Orca Relay ist vom Team ausgeschaltet. LAN verwenden."
+      "teamDisabledRelay": "Orca Relay ist vom Team ausgeschaltet. LAN verwenden.",
+      "viewsBanner": {
+        "title": "Threads kommen bald auf Mobilgeräte",
+        "body": "Arbeitsbereiche und Bots funktionieren schon heute mobil. Threads kommen mit dem nächsten App-Update.",
+        "eta": "Voraussichtlich {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "Dein Team hat die Computersteuerung deaktiviert."
@@ -3241,10 +3246,13 @@
       "unreachable": "Orca Cloud konnte nicht erreicht werden. Prüfe deine Verbindung und versuche es erneut.",
       "retry": "Erneut versuchen",
       "unlinkTitle": "Verknüpfung mit {{name}} auf {{service}} aufheben?",
+      "unlinkNoteTeams": "Mit dir geteilte Bots erkennen dich dort nicht mehr, und deine eigenen Bots antworten dort erst wieder, wenn du dich erneut bei Microsoft anmeldest.",
       "unlinkNoteWorkspace": "Mit dir geteilte Bots erkennen dich in diesem Arbeitsbereich dann nicht mehr.",
       "unlinkNote": "Mit dir geteilte Bots erkennen dich auf {{service}} dann nicht mehr.",
       "slackOff": "Das Verknüpfen von Slack ist noch nicht verfügbar.",
-      "unlinkTitleIn": "Verknüpfung mit {{name}} in {{workspace}} aufheben?"
+      "unlinkTitleIn": "Verknüpfung mit {{name}} in {{workspace}} aufheben?",
+      "linkedOn": "Verknüpft am {{date}}",
+      "unlinkTitleService": "Verknüpfung mit {{service}} aufheben?"
     },
     "deleteAccount": {
       "groupTitle": "Orca-Konto",
@@ -3586,22 +3594,6 @@
           "terminal": "terminal"
         }
       },
-      "animationOffload": {
-        "copy": "Ladekreise und pulsierende Anzeigen bewegen sich weiter, ohne für jedes Bild das ganze Fenster aufzuwecken. Das spart CPU und Akku, während Agenten arbeiten. Zum Anwenden neu starten.",
-        "killSwitched": "Von Orca für alle Benutzer pausiert, weil ein bekanntes Problem vorliegt.",
-        "paused": "Für diese Version nach Grafikabstürzen pausiert. Zum erneuten Versuch deaktivieren und wieder aktivieren.",
-        "active": "In dieser Sitzung aktiv.",
-        "restartBanner": "Starte Orca neu, um die Änderung anzuwenden.",
-        "restartNow": "Jetzt neu starten",
-        "title": "Native Animationen",
-        "description": "Verbraucht weniger CPU und Akku für Ladekreise und andere Ladeanimationen.",
-        "kw": {
-          "spinner": "Ladekreis",
-          "animation": "Animation",
-          "battery": "Akku",
-          "cpu": "CPU"
-        }
-      },
       "unifiedSidebar": {
         "title": "Einheitliche Seitenleiste",
         "description": "Threads und Arbeitsbereiche teilen sich eine Liste in der Seitenleiste, und „Neu“ öffnet eine Startseite statt des Erstellen-Dialogs. Ersetzt den Bereich „Threads“. Der Thread-Verlauf bleibt auf diesem Computer.",
@@ -3611,6 +3603,16 @@
           "workspaces": "Arbeitsbereiche",
           "projects": "Projekte",
           "archive": "archivieren"
+        }
+      },
+      "newAgentLoader": {
+        "title": "Neue Agent-Ladeanzeige",
+        "description": "Zeigt bewegte Punkte statt eines drehenden Rings, während ein Agent arbeitet.",
+        "kw": {
+          "loader": "Ladeanzeige",
+          "spinner": "Spinner",
+          "animation": "Animation",
+          "working": "arbeitet"
         }
       }
     },
@@ -9437,10 +9439,6 @@
           "openTerminalWarning_one": "{{count}} offenes Terminal in diesem Projekt wird geschlossen.",
           "openTerminalWarning_other": "{{count}} offene Terminals in diesem Projekt werden geschlossen."
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "Aus der Seitenleiste ausblenden",
-          "88d402b71d": "Checkliste für den Einstieg"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "Weniger anzeigen",
           "showMore_one": "{{count}} weitere Zeile anzeigen",
@@ -10709,8 +10707,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Die grundlegenden Abläufe abschließen, die Orca für die parallele Arbeit mit Agenten nützlich machen.",
-            "48a9e5ef2d": "Erste Schritte",
-            "f3b5ffb2a6": "Checkliste ausblenden"
+            "48a9e5ef2d": "Erste Schritte"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "{{value0}} von {{value1}} Einrichtungsschritten abgeschlossen"
@@ -18684,8 +18681,7 @@
             "fileCount_other": "{{value0}} Dateien",
             "databaseCount_one": "{{value0}} Datenbank",
             "databaseCount_other": "{{value0}} Datenbanken",
-            "scanning": "{{value0}} wird durchsucht",
-            "checking": "{{value0}} wird geprüft",
+            "loadingSessions": "Sitzungen werden geladen: {{value0}}",
             "agentCheckedCount_one": "{{agent}}: {{settled}} von {{total}} möglichem Verlaufseintrag geprüft",
             "agentCheckedCount_other": "{{agent}}: {{settled}} von {{total}} möglichen Verlaufseinträgen geprüft",
             "historyRefreshed": "Verlauf aktualisiert"
@@ -20884,8 +20880,6 @@
           "912e136cd9": "Senden",
           "a743da52ff": "Details ausklappen",
           "a41fb5376e": "Details einklappen",
-          "5ae84475cc": "Ausblenden",
-          "b06e13fcf7": "Agenten ausblenden",
           "0272969e28": "An diesen Agenten senden",
           "justNow": "gerade eben",
           "timeAgo": "vor {{duration}}",
@@ -23094,7 +23088,6 @@
       "errors": {
         "hostChangedInFlight": "Der Host hat sich geändert, während {{method}} ausgeführt wurde. Aktualisiere die Ansicht, um zu prüfen, ob der Aufruf ausgeführt wurde.",
         "linearFilterUpdateRequired": "Diese entfernte Laufzeitumgebung muss aktualisiert werden, um Linear-Issues zu filtern.",
-        "quickOpenUpdateRequired": "Die Schnellöffnen-Suche erfordert einen neueren gekoppelten Orca-Host. Aktualisiere den Remote-Host und verbinde dich erneut.",
         "remoteDownloadUpdateRequired": "Der Remote-Dateidownload erfordert einen neueren Orca-Server. Aktualisiere den Headless-Server und versuche es erneut."
       },
       "repoHooks": {
@@ -24412,7 +24405,6 @@
         "paused": "Ziel pausiert",
         "blocked": "Ziel blockiert",
         "limited": "Ziel: Limit erreicht",
-        "attachmentsUnsupported": "Vor dem Festlegen eines Ziels die Anhänge entfernen.",
         "checks_one": "{{count}} Prüfung",
         "checks_other": "{{count}} Prüfungen",
         "last-check": "Letzte Zielprüfung"
@@ -27210,6 +27202,15 @@
           "body": "Mit dem Griff am Rand der Leiste das automatische Ausblenden umschalten. Nach der Tour auf den linken Fensterrand zeigen, um eine ausgeblendete Leiste einzublenden.",
           "action": "Fertig"
         }
+      },
+      "unifiedSidebar": {
+        "view": {
+          "title": "Wähle deine Seitenleisten-Ansicht",
+          "threads": "Flache Agentenliste",
+          "workspaces": "Agenten nach Git-Worktree gruppiert",
+          "example": "Beispiel",
+          "done": "Fertig"
+        }
       }
     },
     "dictation": {
@@ -27395,6 +27396,12 @@
         "addedCount_one": "{{count}} Datei hinzugefügt",
         "addedCount_other": "{{count}} Dateien hinzugefügt",
         "moreFailures": "…und {{count}} weitere"
+      }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "Schließen",
+        "closeAgent": "Agenten schließen"
       }
     }
   },
@@ -28134,6 +28141,7 @@
       "sortResultsAriaLabel": "Ergebnisse sortieren: {{value0}}",
       "remoteDisabled": "Die Suche ist auf diesem Computer deaktiviert. Dort die Indexierung von Transkripten aktivieren, um seine Sitzungen zu durchsuchen.",
       "titleOnly": "Die Volltextsuche ist auf diesem Computer deaktiviert. Daher werden nur Sitzungstitel durchsucht.",
+      "listIncomplete": "Die Sitzungsliste wird geladen; die Ergebnisse sind möglicherweise unvollständig.",
       "notReady": "Der Suchindex ist noch nicht bereit. In Kürze erneut versuchen.",
       "noService": "Die Suche ist auf diesem Computer nicht verfügbar. Möglicherweise ist ein Orca-Update oder eine Laufzeitumgebung mit Suchunterstützung erforderlich.",
       "unsupportedAgent": "Dieser Computer unterstützt die Verlaufssuche für den ausgewählten Agenten nicht. Orca dort aktualisieren oder einen anderen Agenten auswählen.",
@@ -28459,8 +28467,6 @@
       "title": "Claude Code an dein Orca-Design anpassen?",
       "description": "Claude Code auf diesem Computer würde deine Terminalfarben verwenden und Designänderungen folgen, auch außerhalb von Orca. Du kannst das in den Einstellungen ändern.",
       "accept": "Design anpassen",
-      "accepted": "Claude-Code-Designsynchronisierung ist aktiv",
-      "acceptedDescription": "Neue Claude-Code-Sitzungen auf diesem Computer verwenden dein Orca-Design.",
       "decline": "Nein danke",
       "failed": "Claude-Code-Designsynchronisierung konnte nicht aktiviert werden",
       "failedDescription": "Aktiviere sie in den Einstellungen."
@@ -28914,7 +28920,6 @@
       "notSignedIn": "Das Kontingent von {{agent}} ist erschöpft. Deine anderen Konten müssen erneut angemeldet werden, bevor Orca wechseln kann.",
       "couldNotCheck": "Die anderen {{agent}}-Konten konnten nicht geprüft werden. Dieser Chat bleibt daher beim aktuellen Konto.",
       "historyCannotMove": "Das Kontingent von {{agent}} ist erschöpft, aber dieser Chat kann nicht auf einem anderen Konto fortgesetzt werden. Starte einen neuen Chat, um eines zu nutzen.",
-      "onwardMoved": "{{from}} ist abgemeldet. Zu {{to}} gewechselt.",
       "onwardStopped": "{{from}} ist abgemeldet, und kein anderes {{agent}}-Konto ist bereit. Melde dich bei {{from}} an, um fortzufahren.",
       "staysOnProfile": "Dieser Chat bleibt bei {{from}}. Neue Chats verwenden {{to}}."
     },
@@ -30408,6 +30413,8 @@
       "terminalEqualizePaneSizes": "Bereichsgrößen angleichen",
       "terminalExpandPane": "Bereich vergrößern / verkleinern",
       "chatFind": "Im Chat suchen",
+      "chatIncreaseEffort": "Denkaufwand erhöhen",
+      "chatDecreaseEffort": "Denkaufwand verringern",
       "terminalToggleNativeChat": "Zwischen Chat-Oberfläche und Terminal wechseln",
       "terminalClosePane": "Aktiven Bereich schließen",
       "terminalCopySessionId": "Sitzungs-ID kopieren",
@@ -30504,11 +30511,6 @@
       "title": "Orca im sicheren Grafikmodus neu starten?",
       "message": "Der Grafikprozess von Orca ist wiederholt abgestürzt.",
       "detail": "Der sichere Grafikmodus deaktiviert die Hardwarebeschleunigung und WebGL für diese Orca-Version. Terminals und 3D-Inhalte werden möglicherweise langsamer dargestellt. „Weiterlaufen lassen“ lässt die Grafikeinstellungen unverändert."
-    },
-    "restartWithoutAnimationOffload": {
-      "restartButton": "Neu starten",
-      "title": "Orca ohne native Animationen neu starten?",
-      "detail": "Native Animationen sind experimentell und könnten die Ursache sein. Sie bleiben ab dem nächsten Start deaktiviert, bis Orca aktualisiert wird oder du sie in den Einstellungen wieder einschaltest."
     }
   },
   "localBuild": {
@@ -31646,7 +31648,7 @@
       "telegram": "Chatte mit dem Bot in Telegram-Gruppen, Foren-Themen und Direktnachrichten.",
       "lark": "Chatte mit dem Bot in Feishu- oder Lark-Gruppen und Direktnachrichten.",
       "title": "Konnektoren",
-      "teams": "Chatte mit dem Assistenten in Microsoft Teams-Kanälen, -Threads und Direktnachrichten."
+      "teams": "Chatte mit dem Bot in Microsoft Teams-Kanälen, -Threads und Direktnachrichten."
     },
     "files": {
       "tab": "Dateien"
@@ -35088,7 +35090,7 @@
       "shareWithTeammates": "Mit Teammitgliedern teilen…",
       "addLabel": "Personen hinzufügen",
       "done": "Fertig",
-      "emailNotSent": "E-Mail noch nicht gesendet",
+      "emailNotSent": "E-Mail nicht gesendet",
       "invite": "{{email}} einladen",
       "inviteActions": "Einladungsaktionen für {{name}}",
       "invited": "Eingeladen",
@@ -35817,8 +35819,12 @@
         "rateLimited": "Zu viele Versuche. Warte eine Minute und versuche es dann erneut.",
         "signedOut": "Melde dich bei Orca Cloud an, um Microsoft Teams zu verbinden.",
         "unreachable": "Orca Cloud war nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
-        "unknownBot": "Orca Cloud kennt diesen Assistenten nicht. Versuche es in einer Minute noch einmal.",
-        "otherHost": "Dieser Assistent gehört zu einem anderen Computer. Verbinde ihn dort."
+        "unknownBot": "Orca Cloud kennt diesen Bot nicht. Versuche es in einer Minute noch einmal.",
+        "otherHost": "Dieser Bot gehört zu einem anderen Computer. Verbinde ihn dort.",
+        "ownerSetsUp": "Vorerst kann nur der Eigentümer diesen Bot in Teams einrichten.",
+        "signInBusy": "Auf dem Computer des Eigentümers dieses Bots meldet sich gerade jemand anderes an. Versuche es in ein paar Minuten noch einmal.",
+        "ownerUpdates": "Der Eigentümer dieses Bots muss Orca zuerst aktualisieren.",
+        "signInReplaced": "Deine Anmeldung wurde beendet, weil eine andere für einen Bot dieses Eigentümers begonnen hat. Versuche es in ein paar Minuten noch einmal."
       },
       "status": {
         "attention": "Braucht Aufmerksamkeit",
@@ -35859,7 +35865,7 @@
       },
       "itsMe": {
         "title": "Verbinde dein Microsoft-Konto",
-        "why": "damit deine Assistenten dich in Teams erkennen",
+        "why": "damit deine Bots dich in Teams erkennen",
         "which": "Melde dich mit dem Konto an, das du in Teams bei der Firma nutzt, bei der du auf „It’s me“ gedrückt hast. Es wird mit deinem Orca-Konto verknüpft.",
         "again": "Jedes „It’s me“ gilt einmal und zehn Minuten lang. Drücke in Teams noch einmal darauf.",
         "goBack": "Geh zurück zu Teams und frag noch einmal.",
@@ -35876,6 +35882,12 @@
       "unreadable": {
         "team": "{{name}} kann frühere Nachrichten in {{team}} nicht lesen. Ein Besitzer des Teams kann das beheben: {{name}} aus dem Team entfernen und wieder hinzufügen.",
         "unnamed": "{{name}} kann frühere Nachrichten in einem Team nicht lesen. Ein Besitzer des Teams kann das beheben: {{name}} aus dem Team entfernen und wieder hinzufügen."
+      },
+      "owner": {
+        "signIn": "Melde dich einmal bei Microsoft an, damit {{name}} antworten kann.",
+        "hasTo": "{{owner}} muss sich einmal bei Microsoft anmelden.",
+        "ask": "Bitte {{owner}}, sich einmal bei Microsoft anzumelden. Bis dahin kann {{name}} in Teams nicht antworten.",
+        "unnamed": "Der Eigentümer dieses Bots muss sich einmal bei Microsoft anmelden. Bis dahin kann {{name}} in Teams nicht antworten."
       }
     }
   },
@@ -35987,7 +35999,9 @@
     "contactGroup": "Bot-Gruppe",
     "contactBot": "Bot",
     "reasoning": "Denkprozess",
-    "openInTerminal": "Im Terminal öffnen",
+    "commandNotRunnable": "Befehl nicht ausführbar",
+    "otherAgents": "Andere Agenten",
+    "terminalIgnoresModel": "{{agent}} verwendet im Terminal ein eigenes Modell. Deine Auswahl gilt für Chats.",
     "bots": "Bots",
     "models": "Modelle",
     "searchBotsAndModels": "Bots und Modelle suchen",
@@ -36800,8 +36814,7 @@
     "orcaFail": "Orca-Update fehlgeschlagen",
     "prep": "Vorbereitung…",
     "ready": "Orca bereit",
-    "readyTitle": "Orca v{{v}} bereit",
-    "restart": "Neu starten"
+    "readyTitle": "Orca v{{v}} bereit"
   },
   "window": {
     "workspaceHeader": {
@@ -37013,6 +37026,14 @@
     "stopUnconfirmed": "Der Stopp des Agenten konnte nicht bestätigt werden. Versuche erneut, den Thread zu löschen.",
     "closeError": "Der Thread konnte nicht geschlossen werden.",
     "deleteError": "Der Thread konnte nicht gelöscht werden.",
+    "deleteMenu": "Thread löschen",
+    "deleteCountMenu": "{{count}} Threads löschen",
+    "deleteCount": "{{count}} Threads löschen",
+    "deleteCountTitle": "{{count}} Threads löschen?",
+    "deleteWorkspace": "Alle Tabs werden geschlossen, laufende Aufgaben beendet und nicht gesendete Nachrichten verworfen. Gespeicherte Sitzungen bleiben erhalten.",
+    "filesKept": "Hier erstellte Dateien bleiben erhalten.",
+    "showFiles": "Dateien anzeigen",
+    "filesStayOnHost": "Dateien auf {{hosts}} bleiben erhalten.",
     "doneError": "Der Thread-Status konnte nicht gespeichert werden.",
     "closed": "Geschlossen",
     "open": "Offen",
@@ -37263,16 +37284,20 @@
     "noProject": "Kein Projekt",
     "command": "Auszuführender Befehl",
     "commandPlaceholder": "Auszuführender Befehl (optional)",
+    "openBrowser": "Browser öffnen",
+    "newFile": "Neue Datei",
     "disconnected": "{{name}} ist getrennt.",
     "branchInUse": "Ein Arbeitsbereich verwendet {{branch}} bereits.",
     "taskPlaceholder": "Aufgabe beschreiben, / für Skills, @ für Dateien",
     "taskPlaceholderFiles": "Aufgabe beschreiben, @ für Dateien",
     "baseBranchLookupFailedHelp": "Versuche es erneut oder wähle in den Optionen einen anderen Basis-Branch.",
     "missingBaseBranchHelp": "Erstelle einen ersten Commit (z. B. auf main) oder wähle in den Optionen einen anderen Basis-Branch und versuche es erneut.",
+    "moreProjects": "+{{count}} weitere",
     "projectOrFolder": "Projekt oder Ordner",
     "clearProject": "Ohne Projekt arbeiten",
     "startFrom": "Starten von",
     "whereSearch": "Arbeitsbereiche suchen",
+    "recentPlaces": "Zuletzt verwendet",
     "namedPlace": "{{place}} „{{name}}“",
     "findSource": "Issues, PRs und Branches suchen",
     "findGroupSource": "Issues und PRs suchen",
@@ -37312,6 +37337,16 @@
     "noMatchesHelp": "Versuche es mit weniger Wörtern oder füge einen Link ein.",
     "showClosedIssues": "Geschlossene Issues anzeigen",
     "showClosedPullRequests": "Zusammengeführte und geschlossene anzeigen",
-    "noTypedSources": "Noch keine Issues oder Pull Requests"
+    "noTypedSources": "Noch keine Issues oder Pull Requests",
+    "alwaysStartNew": "Immer in einem neuen Arbeitsbereich starten?",
+    "alwaysStartLast": "Immer im letzten Arbeitsbereich starten?"
+  },
+  "tabMove": {
+    "busy": "Dieser Tab wird noch gestartet. Versuche es gleich noch einmal.",
+    "stays": "Dieser Tab gehört zu seinem Arbeitsbereich.",
+    "unsaved": "Speichere diese Datei, bevor du sie in ein anderes Fenster verschiebst.",
+    "alreadyOpen": "Diese Datei ist in diesem Arbeitsbereich bereits geöffnet.",
+    "failed": "Der Tab konnte nicht in diesen Arbeitsbereich verschoben werden.",
+    "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden."
   }
 }
