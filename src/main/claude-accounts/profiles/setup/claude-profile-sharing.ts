@@ -1,10 +1,8 @@
 import {
   lstatSync,
-  readFileSync,
   readdirSync,
   realpathSync,
   rmdirSync,
-  statSync,
   symlinkSync,
   unlinkSync,
   type Dirent,
@@ -21,6 +19,7 @@ import { writePluginFileAtomically } from '../../../plugins/installation/plugin-
 import { linkNamesPath } from '../../../skills/provider-placement/skill-removable-placement'
 import type { ClaudeProfileSurfaceOutcome } from '../claude-profile-report'
 import { ensureDirectory } from '../../../filesystem/ensure-directory'
+import { readNodeFileSyncWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 export const PRIVATE_FILES = [
   '.config.json',
@@ -240,8 +239,9 @@ export async function copyClaudeProfileFile(
   let desired: Buffer
   let personal: Stats
   try {
-    desired = render(readFileSync(source))
-    personal = statSync(source)
+    const read = readNodeFileSyncWithinLimit(source, Number.MAX_SAFE_INTEGER)
+    desired = render(read.buffer)
+    personal = read.stats
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
       return 'absent'
@@ -257,7 +257,10 @@ export async function copyClaudeProfileFile(
     if (entry.isSymbolicLink()) {
       return 'user-owned'
     }
-    const current = readFileSync(target)
+    const { buffer: current } = readNodeFileSyncWithinLimit(target, Number.MAX_SAFE_INTEGER, {
+      noFollow: true,
+      pathStats: entry
+    })
     unchanged = current.equals(desired)
     const currentDigest = digest(current, target)
     if (record && currentDigest !== desiredDigest) {

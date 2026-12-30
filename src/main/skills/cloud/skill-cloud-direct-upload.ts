@@ -1,8 +1,13 @@
 import { randomBytes } from 'node:crypto'
-import { readFile, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
 import { mainSessionFetch } from '../../network/main-session-fetch'
 import { createSkillCloudDeadline } from './skill-cloud-deadline'
+import {
+  NodeFileNotRegularError,
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 type SignedPostPolicy = {
   url: string
@@ -74,7 +79,15 @@ export async function uploadSkillPackageToSignedPolicy(input: {
     timeoutMessage: 'skill-cloud-upload-timeout'
   })
   try {
-    const archiveBytes = await readFile(input.archivePath, { signal: deadline.signal })
+    const { buffer: archiveBytes } = await readNodeFileWithinLimit(
+      input.archivePath,
+      input.expectedBytes,
+      { regularFileOnly: true, signal: deadline.signal }
+    ).catch((error: unknown) => {
+      const changed =
+        error instanceof NodeFileNotRegularError || error instanceof NodeFileReadTooLargeError
+      throw changed ? new Error('skill-cloud-upload-source-changed') : error
+    })
     if (archiveBytes.length !== input.expectedBytes) {
       throw new Error('skill-cloud-upload-source-changed')
     }

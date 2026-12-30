@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
 import { expandWindowsEnvironmentVariables } from '#shared/shell/launch/windows-environment-expansion'
@@ -14,6 +14,7 @@ import {
   nativeHostManifestSources,
   type NativeHostManifestSource
 } from './browser-extension-native-host-locations'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 /** Chrome's rule (NativeMessagingHostManifest::IsValidName). */
 const HOST_NAME = /^[a-z0-9_]+(\.[a-z0-9_]+)*$/
@@ -188,10 +189,10 @@ export function defaultNativeHostLookupDeps(userDataDir: string): NativeHostLook
     }),
     readFile: async (path) => {
       try {
-        if ((await stat(path)).size > MAX_MANIFEST_BYTES) {
-          return null
-        }
-        return await readFile(path, 'utf8')
+        const { buffer } = await readNodeFileWithinLimit(path, MAX_MANIFEST_BYTES, {
+          regularFileOnly: true
+        })
+        return buffer.toString('utf8')
       } catch {
         return null
       }

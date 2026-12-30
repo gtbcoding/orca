@@ -20,7 +20,6 @@ export function getRequiredReleaseAssetNames(tag) {
   return [
     'latest-linux.yml',
     'latest-linux-arm64.yml',
-    'latest-mac.yml',
     WINDOWS_X64_MANIFEST_ASSET,
     WINDOWS_X64_BRIDGE_MANIFEST_ASSET,
     WINDOWS_ARM64_MANIFEST_ASSET,
@@ -34,15 +33,7 @@ export function getRequiredReleaseAssetNames(tag) {
     'orca-windows-setup.exe',
     'orca-windows-setup.exe.blockmap',
     'orca-windows-setup-arm64.exe',
-    'orca-windows-setup-arm64.exe.blockmap',
-    `Orca-${version}-mac.zip`,
-    `Orca-${version}-mac.zip.blockmap`,
-    `Orca-${version}-arm64-mac.zip`,
-    `Orca-${version}-arm64-mac.zip.blockmap`,
-    'orca-macos-x64.dmg',
-    'orca-macos-x64.dmg.blockmap',
-    'orca-macos-arm64.dmg',
-    'orca-macos-arm64.dmg.blockmap'
+    'orca-windows-setup-arm64.exe.blockmap'
   ]
 }
 
@@ -147,7 +138,6 @@ export async function verifyRequiredReleaseAssets({
   const manifestNames = [
     'latest-linux.yml',
     'latest-linux-arm64.yml',
-    'latest-mac.yml',
     WINDOWS_X64_MANIFEST_ASSET,
     WINDOWS_X64_BRIDGE_MANIFEST_ASSET,
     WINDOWS_ARM64_MANIFEST_ASSET,
@@ -165,10 +155,6 @@ export async function verifyRequiredReleaseAssets({
     const manifestText = manifestBuffer.toString('utf8')
     manifestBuffers.set(manifestName, manifestBuffer)
     manifestTexts.set(manifestName, manifestText)
-    // Without it, updaters on a dropped macOS install a build that cannot launch.
-    if (manifestName === 'latest-mac.yml' && !/^minimumSystemVersion:/m.test(manifestText)) {
-      throw new Error(`Release ${tag} latest-mac.yml has no minimumSystemVersion gate.`)
-    }
     for (const referencedName of extractManifestAssetNames(manifestText)) {
       requiredNames.add(referencedName)
     }

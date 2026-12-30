@@ -1,5 +1,15 @@
-import { closeSync, constants, fstatSync, openSync, readSync, statSync, type Stats } from 'node:fs'
-import { open, stat, type FileHandle } from 'node:fs/promises'
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readSync,
+  statSync,
+  type Stats
+} from 'node:fs'
+import { lstat, open, stat, type FileHandle } from 'node:fs/promises'
+import { hasErrorCode } from '../errors/errno-code'
 import { formatFileSize } from '../text/format-bytes'
 
 const MIN_GROWTH_BYTES = 64 * 1024
@@ -31,6 +41,10 @@ export type BoundedNodeFileRead = {
 type NodeFileReadOptions = {
   beforeOpen?: () => void
   regularFileOnly?: boolean
+  /** Regular files only, and never through a link in the last part of the path. */
+  noFollow?: boolean
+  /** The caller's own stat (lstat with `noFollow`) of the path, so it isn't looked up twice. */
+  pathStats?: Stats
   signal?: AbortSignal
   window?: { offset: number; length?: number }
 }
@@ -44,24 +58,62 @@ function validateSize(size: number, maxBytes: number): void {
   }
 }
 
+type NodeFileOpenOptions = Pick<NodeFileReadOptions, 'regularFileOnly' | 'noFollow' | 'pathStats'>
+
+// Nonblocking open fences replacement with a FIFO after the path check.
+function openFlags({ regularFileOnly, noFollow }: NodeFileOpenOptions): string | number {
+  if (!regularFileOnly && !noFollow) {
+    return 'r'
+  }
+  return process.platform === 'win32'
+    ? constants.O_RDONLY
+    : constants.O_RDONLY | constants.O_NONBLOCK | (noFollow ? constants.O_NOFOLLOW : 0)
+}
+
+function assertRegular(stats: Stats): void {
+  if (!stats.isFile()) {
+    throw new NodeFileNotRegularError()
+  }
+}
+
+// Windows has no O_NOFOLLOW; a link swapped in after the path check opens a different file.
+function assertNotSwapped(path: Stats | null, opened: Stats, options: NodeFileOpenOptions): void {
+  if (
+    process.platform === 'win32' &&
+    options.noFollow &&
+    path &&
+    path.ino !== 0 &&
+    opened.ino !== 0 &&
+    path.ino !== opened.ino
+  ) {
+    throw new NodeFileNotRegularError()
+  }
+}
+
+function openFailure(error: unknown, noFollow: boolean | undefined): unknown {
+  return noFollow && hasErrorCode(error, 'ELOOP') ? new NodeFileNotRegularError() : error
+}
+
 export async function readNodeFileWithinLimit(
   filePath: string,
   maxBytes: number,
   options: NodeFileReadOptions = {}
 ): Promise<BoundedNodeFileRead> {
   options.signal?.throwIfAborted()
-  if (options.regularFileOnly && !(await stat(filePath)).isFile()) {
-    throw new NodeFileNotRegularError()
+  let before: Stats | null = null
+  if (options.regularFileOnly || options.noFollow) {
+    before = options.pathStats ?? (await (options.noFollow ? lstat : stat)(filePath))
+    assertRegular(before)
   }
   options.signal?.throwIfAborted()
-  // Nonblocking open fences replacement with a FIFO after the path check.
-  const flags = options.regularFileOnly
-    ? constants.O_RDONLY | (process.platform === 'win32' ? 0 : constants.O_NONBLOCK)
-    : 'r'
   options.beforeOpen?.()
-  const handle = await open(filePath, flags)
+  const handle = await open(filePath, openFlags(options)).catch((error: unknown) => {
+    throw openFailure(error, options.noFollow)
+  })
   try {
-    return await readNodeFileHandleWithinLimit(handle, maxBytes, options)
+    const read = await readNodeFileHandleWithinLimit(handle, maxBytes, options)
+    assertNotSwapped(before, read.stats, options)
+    return read
   } finally {
     await handle.close()
   }
@@ -79,8 +131,8 @@ export async function readNodeFileHandleWithinLimit(
   options.signal?.throwIfAborted()
   const stats = await handle.stat()
   options.signal?.throwIfAborted()
-  if (options.regularFileOnly && !stats.isFile()) {
-    throw new NodeFileNotRegularError()
+  if (options.regularFileOnly || options.noFollow) {
+    assertRegular(stats)
   }
   if (options.window) {
     validateSize(stats.size, Number.MAX_SAFE_INTEGER)
@@ -152,24 +204,28 @@ export async function readNodeFileHandleWithinLimit(
 export function readNodeFileSyncWithinLimit(
   filePath: string,
   maxBytes: number,
-  options: { regularFileOnly?: boolean } = {}
+  options: NodeFileOpenOptions = {}
 ): BoundedNodeFileRead {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
     throw new RangeError('File read limit must be a non-negative safe integer')
   }
 
-  if (options.regularFileOnly && !statSync(filePath).isFile()) {
-    throw new NodeFileNotRegularError()
+  let before: Stats | null = null
+  if (options.regularFileOnly || options.noFollow) {
+    before = options.pathStats ?? (options.noFollow ? lstatSync : statSync)(filePath)
+    assertRegular(before)
   }
-  // Nonblocking open also fences replacement with a FIFO after the path check.
-  const flags = options.regularFileOnly
-    ? constants.O_RDONLY | (process.platform === 'win32' ? 0 : constants.O_NONBLOCK)
-    : 'r'
-  const descriptor = openSync(filePath, flags)
+  let descriptor: number
+  try {
+    descriptor = openSync(filePath, openFlags(options))
+  } catch (error) {
+    throw openFailure(error, options.noFollow)
+  }
   try {
     const stats = fstatSync(descriptor)
-    if (options.regularFileOnly && !stats.isFile()) {
-      throw new NodeFileNotRegularError()
+    assertNotSwapped(before, stats, options)
+    if (options.regularFileOnly || options.noFollow) {
+      assertRegular(stats)
     }
     validateSize(stats.size, maxBytes)
 

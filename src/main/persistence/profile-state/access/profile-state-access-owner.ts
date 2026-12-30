@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import {
   lstatSync,
   mkdirSync,
-  readFileSync,
   readlinkSync,
   readdirSync,
   realpathSync,
@@ -27,6 +26,7 @@ import {
   profileStateAccessWrittenThisBoot
 } from './profile-state-access-identity'
 import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
+import { readNodeFileSyncWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 export type ProfileStateAccessPaths = ReturnType<typeof profileStateAccessPaths>
 
@@ -69,12 +69,12 @@ export function profileStateAccessPidNamespace(): string | null {
   }
 }
 
+const MAX_OWNER_BYTES = 64 * 1024
+
 function readOwner(path: string): AccessOwner | undefined {
   try {
-    if (!lstatSync(path).isFile()) {
-      throw new ProfileStateAccessError(`Profile state owner is not a regular file: ${path}`)
-    }
-    const owner: unknown = JSON.parse(readFileSync(path, 'utf8'))
+    const { buffer } = readNodeFileSyncWithinLimit(path, MAX_OWNER_BYTES, { noFollow: true })
+    const owner: unknown = JSON.parse(buffer.toString('utf8'))
     if (
       typeof owner === 'object' &&
       owner !== null &&

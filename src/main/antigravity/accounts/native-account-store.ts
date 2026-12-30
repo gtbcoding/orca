@@ -3,7 +3,7 @@ import {
   inCredentialFileOrder,
   stageCredentialFile
 } from '../../credentials/credential-file-io'
-import { lstat, mkdir, readFile, stat } from 'node:fs/promises'
+import { mkdir, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import {
   getSecretStore,
@@ -22,6 +22,7 @@ import {
 import { sanitizeDriftingAccountIds } from './native-account-drift'
 import { sanitizeRemovedLoginGrants } from './native-account-removed-logins'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 export type StoredAntigravityAccount = AntigravityAccountSummary & {
   credentials: string
@@ -185,15 +186,12 @@ export function createEncryptedAntigravityAccountStore(
         let stage: 'file access' | 'decryption' | 'JSON parsing' | 'account validation' =
           'file access'
         try {
-          const stat = await lstat(path)
-          if (
-            !stat.isFile() ||
-            stat.size > MAX_VAULT_BYTES ||
-            (process.platform !== 'win32' && (stat.mode & 0o077) !== 0)
-          ) {
+          const { buffer: raw, stats } = await readNodeFileWithinLimit(path, MAX_VAULT_BYTES, {
+            noFollow: true
+          })
+          if (process.platform !== 'win32' && (stats.mode & 0o077) !== 0) {
             throw new Error('unsafe vault')
           }
-          const raw = await readFile(path)
           stage = 'decryption'
           const decrypted = asyncProtection
             ? await withVaultCryptoDeadline(asyncProtection.unsealAsync(raw), cryptoTimeoutMs)

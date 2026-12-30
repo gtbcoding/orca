@@ -6,7 +6,10 @@ import {
 } from '#shared/concurrency/abort-signal-reason'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { resolveGitMetadataPath } from '#shared/git/metadata/git-metadata-path'
-import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
+import {
+  parseGitdirMarkerPayload,
+  MAX_GITFILE_BYTES
+} from '#shared/git/metadata/gitdir-marker-payload'
 import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
 import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
@@ -14,6 +17,7 @@ import {
   gitListingDrivePathSpelling,
   resolveRegisteredWorktreePath
 } from './worktree-path-comparison'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 const LOOSE_REF_OID_PATTERN = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
 // Keep the disk fast-path bounded so a hung mount falls back to Git quickly instead of pinning the libuv pool.
@@ -104,9 +108,15 @@ export async function tryDescribeCreatedWorktreeFromDisk(
     if (dotGitStats.isDirectory()) {
       return undefined
     }
-    const pointer = parseGitdirMarkerPayload(
-      await withDeadline(readFile(dotGit, 'utf8'), remainingMs(), signal)
+    const { buffer } = await withDeadline(
+      readNodeFileWithinLimit(dotGit, MAX_GITFILE_BYTES, {
+        regularFileOnly: true,
+        pathStats: dotGitStats
+      }),
+      remainingMs(),
+      signal
     )
+    const pointer = parseGitdirMarkerPayload(buffer.toString('utf8'))
     if (!pointer) {
       return undefined
     }

@@ -89,9 +89,7 @@ describe('verify-release-required-assets', () => {
         }
         const id = nextId++
         let body = Buffer.from(`dummy-${name}`)
-        if (name === 'latest-mac.yml') {
-          body = Buffer.from('version: 1.4.306\nminimumSystemVersion: 13.0.0\n')
-        } else if (
+        if (
           name === WINDOWS_X64_MANIFEST_ASSET ||
           name === 'latest-linux.yml' ||
           name === 'latest-linux-arm64.yml'

@@ -1,8 +1,9 @@
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { z } from 'zod'
 import { MOBILE_RELAY_STATUSES } from '#shared/remote-runtime/relay/mobile-relay-status'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 // This computer's own view of its Relay link, for "the phone says my computer is not connected". The
 // trace bundle only looks back 30 minutes, and people report a drop hours later, often after a restart.
@@ -92,12 +93,11 @@ async function loadRelayHistory(path: string): Promise<void> {
   try {
     // Left by a run that died while saving.
     await rm(draftPath(path), { force: true })
-    if ((await stat(path)).size <= MAX_FILE_BYTES) {
-      const file: unknown = JSON.parse(await readFile(path, 'utf8'))
-      saved = z.array(RelayHistoryEntrySchema.nullable().catch(null)).parse(file)
-    }
+    const { buffer } = await readNodeFileWithinLimit(path, MAX_FILE_BYTES)
+    const file: unknown = JSON.parse(buffer.toString('utf8'))
+    saved = z.array(RelayHistoryEntrySchema.nullable().catch(null)).parse(file)
   } catch {
-    // First run, or a damaged file: start over.
+    // First run, or a damaged or oversized file: start over.
   }
   entries = [...saved.filter((entry) => entry !== null), ...entries].slice(-MAX_ENTRIES)
   filePath = path

@@ -1,7 +1,7 @@
 import { runProcess } from '@orca/process-host'
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { platform, release, tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { existsSync } from 'node:fs'
+import { platform, release } from 'node:os'
+import { join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { emulatorFailureText } from '../../shared/emulator/emulator-failure-copy'
 import { EmulatorError } from './emulator-errors'
@@ -10,46 +10,11 @@ import { materializeServeSimRuntime } from './serve-sim-runtime-materializer'
 const EXEC_TIMEOUT_MS = 90_000
 // serve-sim's native addon targets macOS 14 (Darwin 23); older hosts fail with a raw dyld error.
 const SERVE_SIM_MIN_DARWIN_MAJOR = 23
-const MAC_OPEN_SHIM_DIR = join(tmpdir(), 'orca-serve-sim-open-shim')
-const MAC_OPEN_SHIM_PATH = join(MAC_OPEN_SHIM_DIR, 'open')
-const MAC_OPEN_SHIM = `#!/bin/sh
-has_simulator_target=0
-for arg in "$@"; do
-  case "$arg" in
-    Simulator|Simulator.app|com.apple.iphonesimulator|*Simulator.app*)
-      has_simulator_target=1
-      ;;
-  esac
-done
-if [ "$has_simulator_target" = "1" ]; then
-  # No fallback: Xcode 27 has no Simulator.app and retrying "$@" opens Device Hub (#48233).
-  /usr/bin/open -gj -a Simulator 2>/dev/null
-  exit 0
-fi
-exec /usr/bin/open "$@"
-`
 
 export type ServeSimExecutable = {
   command: string
   baseArgs: string[]
   usesElectronAsNode: boolean
-}
-
-function ensureMacOpenShim(): string | null {
-  if (platform() !== 'darwin') {
-    return null
-  }
-  try {
-    mkdirSync(MAC_OPEN_SHIM_DIR, { recursive: true })
-    const current = existsSync(MAC_OPEN_SHIM_PATH) ? readFileSync(MAC_OPEN_SHIM_PATH, 'utf8') : ''
-    if (current !== MAC_OPEN_SHIM) {
-      writeFileSync(MAC_OPEN_SHIM_PATH, MAC_OPEN_SHIM, { mode: 0o755 })
-    }
-    chmodSync(MAC_OPEN_SHIM_PATH, 0o755)
-    return MAC_OPEN_SHIM_DIR
-  } catch {
-    return null
-  }
 }
 
 function getServeSimEnv(executable: ServeSimExecutable): NodeJS.ProcessEnv {
@@ -65,11 +30,6 @@ function getServeSimEnv(executable: ServeSimExecutable): NodeJS.ProcessEnv {
   // It logs every key usage, so typed text could be read back from the helper's log.
   delete env.SERVE_SIM_DEBUG_HID
   env.XDG_CONFIG_HOME = '/dev/null'
-  const openShimDir = ensureMacOpenShim()
-  if (openShimDir) {
-    // Why: serve-sim needs Simulator.app attached for display/rotation, but Orca embeds the stream.
-    env.PATH = `${openShimDir}${delimiter}${env.PATH ?? ''}`
-  }
   return env
 }
 

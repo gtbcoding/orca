@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import type { Repo } from '#shared/repository/repo-types'
 import { isUnavailablePathError } from '../../../filesystem/path-availability-watch'
 import {
@@ -6,6 +6,8 @@ import {
   normalizeRuntimePathSeparators,
   resolveRuntimePath
 } from '#shared/file-access/cross-platform-path'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { MAX_GITFILE_BYTES } from '#shared/git/metadata/gitdir-marker-payload'
 
 function runtimeDirname(pathValue: string): string {
   const normalized = normalizeRuntimePathSeparators(pathValue).replace(/\/+$/, '')
@@ -59,7 +61,11 @@ export async function resolveWorktreeCommonGitDirectory(
     return null
   }
   try {
-    const content = await readFile(dotGitPath, 'utf8')
+    const { buffer } = await readNodeFileWithinLimit(dotGitPath, MAX_GITFILE_BYTES, {
+      regularFileOnly: true,
+      pathStats: dotGitStat
+    })
+    const content = buffer.toString('utf8')
     const gitDir = content.match(/^gitdir:\s*(.+)\s*$/m)?.[1]?.trim()
     if (!gitDir) {
       return null

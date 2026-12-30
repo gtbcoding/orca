@@ -5,7 +5,7 @@
 // Needs a local Postgres with the relay schema (see test/apply-schema.ts) at the URL in
 // wrangler.jsonc's localConnectionString, and its data directory for the database-down check:
 //   MVP_PGDATA=/tmp/relay-edge-mvp-pg npx tsx test/mvp.ts
-import { spawn, execSync, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -25,6 +25,11 @@ const ORIGIN = `http://127.0.0.1:${PORT}`
 const DB_URL = process.env.MVP_DB_URL ?? 'postgres://relay:local-test@127.0.0.1:55433/relay'
 const PGDATA = process.env.MVP_PGDATA ?? '/tmp/relay-edge-mvp-pg'
 const PGPORT = new URL(DB_URL).port
+
+function startDatabase(): void {
+  const args = ['-D', PGDATA, '-o', `-p ${PGPORT} -k /tmp`, '-l', `${PGDATA}.log`, 'start']
+  execFileSync('pg_ctl', args, { stdio: 'ignore' })
+}
 const ISSUER = 'https://auth.test.invalid'
 const EPOCH = 7
 const USER = 'user-mvp'
@@ -226,11 +231,9 @@ async function main(): Promise<void> {
     restoreDevVars()
     // Never leave the database stopped.
     try {
-      execSync(`pg_ctl -D ${PGDATA} status`, { stdio: 'ignore' })
+      execFileSync('pg_ctl', ['-D', PGDATA, 'status'], { stdio: 'ignore' })
     } catch {
-      execSync(`pg_ctl -D ${PGDATA} -o "-p ${PGPORT} -k /tmp" -l ${PGDATA}.log start`, {
-        stdio: 'ignore'
-      })
+      startDatabase()
     }
     dev.kill('SIGINT')
     jwks.close()
@@ -412,7 +415,7 @@ async function run(
   // Database down. Phones get 4503 (never 4401), commands get control-error database_transient,
   // a new hello is closed 4429. Then the database comes back and phones are admitted again.
   const invite2 = await back.client.createInvite('device-b').catch((e: Error) => e)
-  execSync(`pg_ctl -D ${PGDATA} -m fast stop`, { stdio: 'ignore' })
+  execFileSync('pg_ctl', ['-D', PGDATA, '-m', 'fast', 'stop'], { stdio: 'ignore' })
   try {
     const downPhone = await phoneOutcome(host.relayHostId, b64url(randomBytes(32)))
     await waitFor(() => downPhone.state.closed !== null, 8000)
@@ -431,9 +434,7 @@ async function run(
       `phone=${downPhone.state.closed} cmd=${downCmd} hello=${fresh.events.closes}`
     )
   } finally {
-    execSync(`pg_ctl -D ${PGDATA} -o "-p ${PGPORT} -k /tmp" -l ${PGDATA}.log start`, {
-      stdio: 'ignore'
-    })
+    startDatabase()
     await sleep(1500)
   }
   if (!(invite2 instanceof Error)) {

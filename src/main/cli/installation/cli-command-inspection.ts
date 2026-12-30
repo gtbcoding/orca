@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs'
-import { lstat, readFile, readlink } from 'node:fs/promises'
+import { existsSync, type Stats } from 'node:fs'
+import { lstat, readlink } from 'node:fs/promises'
 import { basename, dirname, resolve } from 'node:path'
 import type { CliInstallMethod, CliInstallStatus } from '../../../shared/cli/cli-install-types'
 import type { CliAppImage } from '../appimage/cli-appimage'
@@ -16,6 +16,10 @@ import {
 import { isPathInsideOrEqual } from '../command-paths/cli-install-path-format'
 import { extractLegacyAppImageCliWrapperTarget } from '../appimage/legacy-appimage-cli-wrapper'
 import { isFileMissing } from '../../../shared/errors/errno-code'
+import {
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 // Match after-install.sh's electron-builder name variants when reclaiming packaged launchers.
 const PACKAGED_LINUX_LAUNCHER_DIRECTORIES = ['/opt/Orca', '/opt/orca-ide', '/opt/orca']
@@ -30,6 +34,24 @@ export function isPackagedLinuxLauncherTarget(
 }
 
 /** Says what is at a command path now: this Orca's command, an older one, or someone else's. */
+// Orca's launchers are small scripts; a larger file at that path is another program.
+const MAX_LAUNCHER_BYTES = 1024 * 1024
+
+async function readLauncherText(commandPath: string, pathStats: Stats): Promise<string | null> {
+  try {
+    const { buffer } = await readNodeFileWithinLimit(commandPath, MAX_LAUNCHER_BYTES, {
+      noFollow: true,
+      pathStats
+    })
+    return buffer.toString('utf8')
+  } catch (error) {
+    if (error instanceof NodeFileReadTooLargeError) {
+      return null
+    }
+    throw error
+  }
+}
+
 export class CliCommandInspection {
   constructor(
     private readonly environment: CliInstallEnvironment,
@@ -41,12 +63,14 @@ export class CliCommandInspection {
       const stats = await lstat(commandPath)
       if (!stats.isSymbolicLink()) {
         if (stats.isFile()) {
-          const currentContent = await readFile(commandPath, 'utf8').catch((error: unknown) => {
-            if (isPermissionError(error)) {
-              return null
+          const currentContent = await readLauncherText(commandPath, stats).catch(
+            (error: unknown) => {
+              if (isPermissionError(error)) {
+                return null
+              }
+              throw error
             }
-            throw error
-          })
+          )
           const managedTarget = currentContent
             ? (extractManagedUnixLauncherTarget(currentContent) ??
               extractLegacyAppImageCliWrapperTarget(currentContent))
@@ -213,7 +237,7 @@ export class CliCommandInspection {
         })
       }
 
-      const currentContent = await readFile(commandPath, 'utf8')
+      const currentContent = await readLauncherText(commandPath, stats)
       const expectedContent = buildWindowsForwarder(launcherPath)
       return this.buildStatus({
         commandPath,

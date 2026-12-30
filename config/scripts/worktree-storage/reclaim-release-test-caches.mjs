@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { lstat, mkdir, readFile, readdir, rm, rmdir, utimes } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { lstat, mkdir, open, readdir, rm, rmdir, utimes } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { localRepositoryWorktrees } from './local-repository-worktrees.mjs'
 import { getDevBundleProcessTable } from '../development/electron-bundle-cache/dev-electron-bundle-cache.mjs'
@@ -131,19 +132,25 @@ async function descend(root, parts) {
 }
 
 async function matchingStamp(path, commit, format) {
+  let marker
   try {
-    const marker = join(path, 'checkout-stamp.json')
-    const info = await lstat(marker)
-    if (!info.isFile() || info.isSymbolicLink() || info.size > 4096) {
+    marker = await open(
+      join(path, 'checkout-stamp.json'),
+      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)
+    )
+    const info = await marker.stat()
+    if (!info.isFile() || info.size > 4096) {
       return false
     }
-    const value = JSON.parse(await readFile(marker, 'utf8'))
+    const value = JSON.parse(await marker.readFile('utf8'))
     return value?.commit === commit && value?.format === format
   } catch (error) {
-    if (error.code === 'ENOENT' || error instanceof SyntaxError) {
+    if (['ENOENT', 'ELOOP'].includes(error.code) || error instanceof SyntaxError) {
       return false
     }
     throw error
+  } finally {
+    await marker?.close()
   }
 }
 

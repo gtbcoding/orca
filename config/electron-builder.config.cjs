@@ -7,24 +7,15 @@ const {
   rmSync,
   writeFileSync
 } = require('node:fs')
-const { execFileSync } = require('node:child_process')
 const { join, resolve } = require('node:path')
 const {
   WSL_BROWSER_NETWORK_RELAY_BUNDLE_NAME,
   WSL_BROWSER_NETWORK_RELAY_VERSION_FILE
 } = require('../src/shared/browser/network/tunnels/wsl-browser-network-relay-contract.ts')
-const {
-  MACOS_FOLDER_USAGE_DESCRIPTIONS,
-  applyMacHelperFolderUsageDescriptions
-} = require('./scripts/desktop-distribution/macos/macos-folder-usage-descriptions.cjs')
-const {
-  giveMacExecutableUniqueUuid
-} = require('./scripts/desktop-distribution/macos/macos-executable-uuid.cjs')
 const electronBuilderNativeRebuild = require('./scripts/desktop-distribution/runtime-verification/electron-builder-native-rebuild.cjs')
 const {
   assertPackagedDaemonEntryExists,
-  verifyPackagedDaemonEntryBoots,
-  verifyPackagedMacTerminalHostBoots
+  verifyPackagedDaemonEntryBoots
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-daemon-entry.cjs')
 const {
   verifyPackagedRustTerminalHostBoots
@@ -32,11 +23,6 @@ const {
 const {
   verifyPackagedMainChunks
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-main-chunks.cjs')
-const {
-  buildMacTerminalHost,
-  macTerminalHostSignIgnore,
-  verifyMacTerminalHost
-} = require('./scripts/macos/terminal-host-bundle/macos-terminal-host-bundle.cjs')
 const {
   assertPackagedNativeVariantsInstalled,
   assertProcessHostOutputBuilt,
@@ -49,11 +35,6 @@ const {
 } = require('./packaged-runtime-node-modules.cjs')
 const { minifyPackagedRuntimeNodeModules } = require('./minify-packaged-runtime-node-modules.cjs')
 const { copyPackagedTranscribeCpp } = require('./packaged-transcribe-cpp.cjs')
-const {
-  prepareStablyElectron,
-  removeUnusedElectronFiles,
-  stablyElectronDist
-} = require('./stably-electron.cjs')
 const {
   assertNoWindowsExecutablesInRuntimeNodeModules
 } = require('./packaged-windows-only-runtime-files.cjs')
@@ -72,9 +53,6 @@ const {
   finalizePackagedProviderExec
 } = require('./provider-exec-resources.cjs')
 const {
-  writeMacBuildCompatibility
-} = require('./scripts/desktop-distribution/macos/mac-build-compatibility.cjs')
-const {
   createUpdateManifestReleaseInfo
 } = require('./scripts/release/publication/update-manifest-release-info.cjs')
 const {
@@ -92,12 +70,9 @@ const {
 const {
   assertBundledRipgrepInstalled,
   bundledRipgrepExtraResources,
-  bundledRipgrepMacSignIgnore,
   finalizePackagedRipgrep
 } = require('./bundled-ripgrep-resources.cjs')
 const {
-  BUNDLED_BUN_AOT_MAC_SIGN_IGNORE,
-  bunAotSqliteLibraryPath,
   assertBundledBunAotRuntimeReady,
   stageBundledBunAotRuntime,
   verifyBundledBunAotRuntimeSmoke
@@ -112,9 +87,7 @@ const {
   assertOrcadTemplateBuilt,
   finalizePackagedOrcadTemplate,
   orcadTemplateExtraResource,
-  orcadTemplateNodeModulesExtraResource,
-  orcadTemplateMacEntitlements,
-  orcadTemplateMacSignIgnore
+  orcadTemplateNodeModulesExtraResource
 } = require('./scripts/orcad-distribution/template/packaged-orcad-template.cjs')
 const {
   verifySkillsCliRuntime
@@ -150,41 +123,25 @@ const {
   verifyWindowsInstallerArchive
 } = require('./scripts/desktop-distribution/windows/verify-windows-installer-archive.cjs')
 const {
-  buildMacShipItScheduling
-} = require('./scripts/desktop-distribution/macos/macos-shipit-scheduling.cjs')
-const {
   packageWindowsWerHelper
 } = require('./scripts/desktop-distribution/windows/package-windows-wer-helper.cjs')
 
-const {
-  buildMacNativeAddon
-} = require('./scripts/desktop-distribution/macos/build-macos-native-addon.cjs')
-const {
-  thinMacFatResourceBinaries
-} = require('./scripts/desktop-distribution/macos/thin-macos-fat-binaries.cjs')
 const { generateNodeCompileCache } = require('./scripts/generate-node-compile-cache.cjs')
 
 // Accept both the current SignPath certificate and Azure Artifact Signing so every release is a valid bridge.
 const WINDOWS_RELEASE_PUBLISHER_NAMES = ['SignPath Foundation', 'Lovecast Inc. d/b/a Stably AI']
 
-// Dev channels need release bundle ID/signature/notarization so Squirrel.Mac accepts updates and macOS retains app identity.
-const isMacHourly = process.env.ORCA_MAC_HOURLY === '1'
-const isMacAdhoc = process.env.ORCA_MAC_ADHOC === '1'
-// Keep Windows/Linux dev flags separate: mac flags enable hardened runtime/notarization/global signing, which would demand an unavailable cert.
 const isWinHourly = process.env.ORCA_WIN_HOURLY === '1'
 const isWinAdhoc = process.env.ORCA_WIN_ADHOC === '1'
 const isWinDevChannel = isWinHourly || isWinAdhoc
 const isLinuxHourly = process.env.ORCA_LINUX_HOURLY === '1'
 const isLinuxAdhoc = process.env.ORCA_LINUX_ADHOC === '1'
 const isLinuxDevChannel = isLinuxHourly || isLinuxAdhoc
-const isMacRelease = process.env.ORCA_MAC_RELEASE === '1' || isMacHourly || isMacAdhoc
 const isLinuxArm64Release = process.env.ORCA_LINUX_ARM64_RELEASE === '1'
 const localBuildVersion =
-  isMacRelease || isWinDevChannel || isLinuxDevChannel
-    ? undefined
-    : process.env.ORCA_LOCAL_BUILD_VERSION
-const isHourlyChannel = isMacHourly || isWinHourly || isLinuxHourly
-const isAdhocChannel = isMacAdhoc || isWinAdhoc || isLinuxAdhoc
+  isWinDevChannel || isLinuxDevChannel ? undefined : process.env.ORCA_LOCAL_BUILD_VERSION
+const isHourlyChannel = isWinHourly || isLinuxHourly
+const isAdhocChannel = isWinAdhoc || isLinuxAdhoc
 const devChannelBuildVersion = isHourlyChannel
   ? process.env.ORCA_HOURLY_BUILD_VERSION
   : isAdhocChannel
@@ -316,48 +273,12 @@ const rpmElectronRuntimeDependencies = [
   '(mesa-libgbm or libgbm1)'
 ]
 
-// Mirror OS document extensions: CJS packager cannot import TS; keep startup/os-opened-documents.ts and NSIS hooks aligned.
-const MARKDOWN_FILE_EXTENSIONS = ['md', 'markdown', 'mdx']
-const TABULAR_FILE_EXTENSIONS = ['csv', 'tsv']
-
 // Config loads without unused Windows addons; beforePack enforces target natives. Only @vscode/windows-process-tree has os:win32; workspace links prove no binary exists.
 const windowsRuntimeResources = existsSync(
   join(__dirname, '..', 'node_modules', '@vscode', 'windows-process-tree', 'package.json')
 )
   ? createPackagedRuntimeNodeModuleResources('win32')
   : []
-
-// Shared with the terminal host helper so its purpose strings cannot drift from the app's.
-const macUsageDescriptions = {
-  NSAppleEventsUsageDescription:
-    'Orca allows terminal-launched developer tools to automate local apps when you request it.',
-  NSBluetoothAlwaysUsageDescription:
-    'Orca allows terminal-launched developer tools to access Bluetooth devices when you request it.',
-  NSBluetoothPeripheralUsageDescription:
-    'Orca allows terminal-launched developer tools to access Bluetooth devices when you request it.',
-  NSCalendarsUsageDescription:
-    'Orca allows terminal-launched developer tools to access your calendars when you request it.',
-  NSCalendarsFullAccessUsageDescription:
-    'Orca allows terminal-launched developer tools to access your calendars when you request it.',
-  NSCameraUsageDescription: "Application requests access to the device's camera.",
-  NSContactsUsageDescription:
-    'Orca allows terminal-launched developer tools to access your contacts when you request it.',
-  NSLocationUsageDescription:
-    'Orca allows terminal-launched developer tools to access location when you request it.',
-  NSLocalNetworkUsageDescription:
-    'Orca allows terminal-launched developer tools to discover and connect to local development servers when you request it.',
-  NSMicrophoneUsageDescription: "Application requests access to the device's microphone.",
-  NSRemindersUsageDescription:
-    'Orca allows terminal-launched developer tools to access your reminders when you request it.',
-  NSRemindersFullAccessUsageDescription:
-    'Orca allows terminal-launched developer tools to access your reminders when you request it.',
-  NSAudioCaptureUsageDescription:
-    'Orca allows terminal-launched developer tools to capture desktop audio when you request it.',
-  NSBonjourServices: ['_http._tcp', '_https._tcp'],
-  ...MACOS_FOLDER_USAGE_DESCRIPTIONS
-}
-// Developer ID team that signs every release-channel mac build.
-const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
 
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
@@ -445,7 +366,6 @@ module.exports = {
     // CLI shim belongs beside resources/bin/orca.exe; unpacking source creates a second .cmd without its executable (#7351).
     '!resources/win32{,/**/*}',
     // Platform CLI launchers/scripts and ripgrep licenses ship via extraResources, not app.asar.
-    '!resources/darwin{,/**/*}',
     '!resources/linux{,/**/*}',
     '!resources/licenses/ripgrep{,/**/*}',
     // Renderer-only assets bundled into out/renderer/assets by Vite (?url) and icon source scripts.
@@ -534,7 +454,6 @@ module.exports = {
   },
   // electron-builder calls this with the context alone. The second parameter is the bundle root,
   // so a test can point the guard at a scratch bundle instead of needing the repo's out/ built.
-  electronDist: stablyElectronDist,
   beforePack: (
     context,
     mobileWebBundleDir = MOBILE_WEB_BUNDLE_DIR,
@@ -542,6 +461,9 @@ module.exports = {
     orcadTemplateDir = join(__dirname, '..', orcadTemplateExtraResource.from),
     ensureProviderExec = ensureBundledProviderExec
   ) => {
+    if (context.electronPlatformName !== 'linux' && context.electronPlatformName !== 'win32') {
+      throw new Error('This fork packages Orca only for Linux and Windows.')
+    }
     // The template is the server every SSH host gets, so a dark test template must never ship.
     assertNotDarkBuild([join(__dirname, '..', 'out', 'main'), mobileWebBundleDir, orcadTemplateDir])
     assertPackagedNativeVariantsInstalled(context.electronPlatformName, context.arch)
@@ -560,10 +482,6 @@ module.exports = {
       ensureProviderExec(context.electronPlatformName, context.arch)
     }
     return Promise.all([
-      prepareStablyElectron(
-        context.electronPlatformName,
-        normalizeElectronArchitecture(context.arch)
-      ),
       import('./scripts/native-build/build-journal-file-lock.mjs').then(
         ({ buildJournalFileLock }) => {
           const lockName =
@@ -578,16 +496,6 @@ module.exports = {
           )
         }
       ),
-      ...(context.electronPlatformName === 'darwin'
-        ? [
-            import('./scripts/native-build/macos/build-process-query-macos.mjs').then(
-              ({ buildProcessQueryMacos }) => {
-                const arch = normalizeElectronArchitecture(context.arch)
-                buildProcessQueryMacos({ target: `darwin-${arch}` })
-              }
-            )
-          ]
-        : []),
       ...(context.electronPlatformName !== 'win32'
         ? [
             import('./scripts/native-build/build-worktree-cow-clone.mjs').then(
@@ -652,73 +560,14 @@ module.exports = {
     if (context.electronPlatformName === 'win32') {
       packageWindowsWerHelper(context.appOutDir, context.packager.appInfo.productFilename)
     }
-    const resourcesDir =
-      context.electronPlatformName === 'darwin'
-        ? join(
-            context.appOutDir,
-            `${context.packager.appInfo.productFilename}.app`,
-            'Contents',
-            'Resources'
-          )
-        : join(context.appOutDir, 'resources')
+    const resourcesDir = join(context.appOutDir, 'resources')
     if (!existsSync(resourcesDir)) {
       throw new Error(`Missing packaged resources directory: ${resourcesDir}`)
     }
-    await removeUnusedElectronFiles(context.appOutDir, resourcesDir)
     // FpmTarget replaces this with deb/rpm while building those artifacts from the shared app tree.
     if (context.electronPlatformName === 'linux') {
       writeFileSync(join(resourcesDir, 'package-type'), 'AppImage')
       writeAppImageServeLauncher(context)
-    }
-    if (context.electronPlatformName === 'darwin') {
-      applyMacHelperFolderUsageDescriptions(
-        join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`),
-        context.packager.appInfo.productFilename
-      )
-      // Before signing, so the signature seals the rewritten executable.
-      giveMacExecutableUniqueUuid(
-        join(
-          context.appOutDir,
-          `${context.packager.appInfo.productFilename}.app`,
-          'Contents',
-          'MacOS',
-          context.packager.appInfo.productFilename
-        ),
-        context.packager.appInfo.id
-      )
-      const architecture = macSliceArch(context.arch, 'local-build compatibility')
-      const schedulingAddon = buildMacShipItScheduling(resourcesDir, architecture)
-      await signMacStandaloneHelper(schedulingAddon, 'ShipIt scheduling', context.packager)
-      const menuDeadKeyAddon = buildMacNativeAddon(
-        resourcesDir,
-        architecture,
-        'macos-menu-dead-key',
-        'orca_menu_dead_key.node'
-      )
-      await signMacStandaloneHelper(menuDeadKeyAddon, 'Menu dead-key guard', context.packager)
-      const historySwipeAddon = buildMacNativeAddon(
-        resourcesDir,
-        architecture,
-        'macos-history-swipe',
-        'orca_history_swipe.node'
-      )
-      await signMacStandaloneHelper(
-        historySwipeAddon,
-        'History swipe lift monitor',
-        context.packager
-      )
-      const version = context.packager.appInfo.version
-      let commit = process.env.ORCA_BUILD_COMMIT || process.env.GITHUB_SHA || 'unknown'
-      if (commit === 'unknown') {
-        try {
-          commit = execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], {
-            encoding: 'utf8'
-          }).trim()
-        } catch {
-          // Source archives can still produce a signed build with an explicit version.
-        }
-      }
-      writeMacBuildCompatibility(resourcesDir, { version, commit, architecture })
     }
     stampPackagedCliVersion(resourcesDir, context.packager.appInfo.version)
     // Before the prune, which drops the copied packages' type declarations too.
@@ -731,18 +580,9 @@ module.exports = {
     prunePackagedRuntimeNodeModules(resourcesDir, context.electronPlatformName, context.arch)
     minifyPackagedRuntimeNodeModules(resourcesDir)
     prunePackagedUnusedSharedFiles(resourcesDir)
-    // Platform-specific app icons: macOS uses -mac variants; Windows/Linux use the standard tile.
-    if (context.electronPlatformName === 'darwin') {
-      rmSync(
-        join(resourcesDir, 'app.asar.unpacked', 'resources', 'app-icons/orca-watercolor.png'),
-        {
-          force: true
-        }
-      )
-    } else {
-      for (const macIcon of ['app-icons/orca-watercolor-mac.png', 'icon-dev-mac.png']) {
-        rmSync(join(resourcesDir, 'app.asar.unpacked', 'resources', macIcon), { force: true })
-      }
+    // The -mac icon variants are never shown on Linux or Windows.
+    for (const macIcon of ['app-icons/orca-watercolor-mac.png', 'icon-dev-mac.png']) {
+      rmSync(join(resourcesDir, 'app.asar.unpacked', 'resources', macIcon), { force: true })
     }
     assertNoWindowsExecutablesInRuntimeNodeModules(resourcesDir, context.electronPlatformName)
     const packagedArch = normalizeElectronArchitecture(context.arch)
@@ -770,19 +610,6 @@ module.exports = {
     const archEnumByNodeArch = { ia32: 0, x64: 1, armv7l: 2, arm64: 3 }
     const hostArchEnum = archEnumByNodeArch[process.arch]
     const canExecuteTargetArch = context.arch === hostArchEnum || context.arch === 4
-    if (context.electronPlatformName === 'darwin' && bundledBunAotPath) {
-      await signMacStandaloneHelper(
-        bunAotSqliteLibraryPath(bundledBunAotPath),
-        'bun aot SQLite library',
-        context.packager
-      )
-      await signMacStandaloneHelper(
-        bundledBunAotPath,
-        'bun aot runtime',
-        context.packager,
-        resolve(__dirname, '../resources/build/entitlements.mac.plist')
-      )
-    }
     const isUnsignedLocalVersionOverride =
       Boolean(localBuildVersion) && !process.env.ORCA_WINDOWS_SIGNING_PROVIDER
     verifyBundledBunAotRuntimeSmoke(bundledBunAotPath, {
@@ -835,41 +662,12 @@ module.exports = {
       )
     }
     for (const filename of agentBrowserDrivers) {
-      // Upstream executable bits vary (notably darwin-x64); restore them so packaged execFile works.
+      // Upstream executable bits vary; restore them so packaged execFile works.
       chmodSync(join(resourcesDir, filename), 0o755)
-      // The orcad template hashes this exact file next, so app signing must not rewrite it later.
-      if (context.electronPlatformName === 'darwin') {
-        await signMacStandaloneHelper(
-          join(resourcesDir, filename),
-          filename,
-          context.packager,
-          resolve(__dirname, '../resources/build/entitlements.mac.plist')
-        )
-      }
     }
-    const { signedDarwinRipgrep } = await finalizePackagedOrcadTemplate(resourcesDir, {
-      platform: context.electronPlatformName,
-      version: context.packager.appInfo.version,
-      signMacBinary: (path) =>
-        signMacStandaloneHelper(
-          path,
-          'orcad template binary',
-          context.packager,
-          orcadTemplateMacEntitlements(
-            path,
-            resolve(__dirname, '../resources/build/entitlements.mac.plist')
-          )
-        )
+    await finalizePackagedOrcadTemplate(resourcesDir, {
+      version: context.packager.appInfo.version
     })
-    // Local builds without an orcad template still need signed darwin ripgrep (ignored by outer app signIgnore).
-    if (context.electronPlatformName === 'darwin' && !signedDarwinRipgrep) {
-      for (const rgArch of ['darwin-x64', 'darwin-arm64']) {
-        const rgPath = join(resourcesDir, 'ripgrep', rgArch, 'rg')
-        if (existsSync(rgPath)) {
-          await signMacStandaloneHelper(rgPath, `ripgrep-${rgArch}`, context.packager)
-        }
-      }
-    }
     chmodUnixCliLaunchers(resourcesDir, context.electronPlatformName)
     const packagedTerminalHostBin = join(
       resourcesDir,
@@ -879,74 +677,10 @@ module.exports = {
     if (!existsSync(packagedTerminalHostBin)) {
       throw new Error(`Missing required packaged binary: ${packagedTerminalHostBin}`)
     }
-    if (context.electronPlatformName === 'darwin') {
-      await signMacStandaloneHelper(
-        join(resourcesDir, 'bin', 'journal-file-lock'),
-        'journal file lock',
-        context.packager
-      )
-      await signMacStandaloneHelper(
-        join(resourcesDir, 'bin', 'orca-worktree-cow-clone'),
-        'worktree cow clone',
-        context.packager
-      )
-      const orcaSidecarBin = join(resourcesDir, 'bin', 'orca-sidecar')
-      if (existsSync(orcaSidecarBin)) {
-        await signMacStandaloneHelper(orcaSidecarBin, 'orca sidecar', context.packager)
-      }
-      await signMacStandaloneHelper(packagedTerminalHostBin, 'orca terminal host', context.packager)
-      // Strip unreachable foreign CPU slices from host-macOS fat binaries before signing.
-      thinMacFatResourceBinaries(resourcesDir, macSliceArch(context.arch, 'macOS binary thinning'))
-      await signMacComputerUseHelper(join(resourcesDir, 'Orca Computer Use.app'), context.packager)
-      const menuBarApp = join(resourcesDir, 'Orca Menu Bar.app')
-      if (!existsSync(join(menuBarApp, 'Contents', 'MacOS', 'orca-menu-bar'))) {
-        throw new Error('Missing Orca Menu Bar helper app')
-      }
-      await signMacStandaloneHelper(
-        join(menuBarApp, 'Contents', 'MacOS', 'orca-menu-bar'),
-        'orca-menu-bar',
-        context.packager
-      )
-      await signMacStandaloneHelper(menuBarApp, 'Orca Menu Bar app', context.packager)
-      await signMacStandaloneHelper(
-        join(resourcesDir, '..', 'MacOS', 'orca-notification-status'),
-        'orca-notification-status',
-        context.packager
-      )
-      await signMacStandaloneHelper(
-        join(resourcesDir, '..', 'MacOS', 'orca-keyboard-layout'),
-        'orca-keyboard-layout',
-        context.packager
-      )
-      await signMacStandaloneHelper(
-        join(resourcesDir, '..', 'MacOS', 'orca-process-footprint'),
-        'orca-process-footprint',
-        context.packager
-      )
-      await signMacStandaloneHelper(
-        join(resourcesDir, '..', 'MacOS', 'orca-socket-owner'),
-        'orca-socket-owner',
-        context.packager
-      )
-      await signMacStandaloneHelper(
-        finalizePackagedProviderExec(resourcesDir, 'darwin'),
-        'orca-provider-exec',
-        context.packager
-      )
-      await signMacStandaloneHelper(
-        join(resourcesDir, '..', 'MacOS', 'orca-process-query'),
-        'orca-process-query',
-        context.packager
-      )
-      await packageMacTerminalHost(join(resourcesDir, '..', '..'), context)
-    }
     verifyPackagedRustTerminalHostBoots(resourcesDir, {
       platform: context.electronPlatformName,
       arch: packagedArch,
-      required:
-        context.electronPlatformName === 'darwin'
-          ? isMacRelease || process.env.CI === 'true'
-          : context.electronPlatformName === process.platform && packagedArch === process.arch
+      required: context.electronPlatformName === process.platform && packagedArch === process.arch
     })
     if (context.electronPlatformName === 'linux') {
       // Strip group/world write bits so deb/rpm/AppImage never unpack 0777/0666 runtime binaries or chrome-sandbox.
@@ -1015,130 +749,6 @@ module.exports = {
     // One NSIS include hosts update-guarded daemon cleanup and additive markdown Open With registration.
     // Avoid fileAssociations: it would steal default .md ownership; see the include’s header.
     include: resolve(__dirname, 'nsis', 'orca-installer-hooks.nsh')
-  },
-  mac: {
-    // Alternate rank preserves Finder’s default; one entry per extension because app-builder globs the value as a string.
-    fileAssociations: [
-      ...MARKDOWN_FILE_EXTENSIONS.map((ext) => ({
-        ext,
-        name: 'Markdown Document',
-        description: 'Markdown Document',
-        role: 'Editor',
-        rank: 'Alternate'
-      })),
-      ...TABULAR_FILE_EXTENSIONS.map((ext) => ({
-        ext,
-        name: `${ext.toUpperCase()} Document`,
-        description: `${ext.toUpperCase()} Document`,
-        role: 'Editor',
-        rank: 'Alternate'
-      }))
-    ],
-    // Set for ONNX Runtime (#22690, #39135), now gone; transcribe-cpp needs 11.0, Electron 12.0. Not lowered
-    // since. The update-manifest gate reads this from Info.plist.
-    minimumSystemVersion: '13.4',
-    icon: 'resources/build/icon.icns',
-    entitlements: 'resources/build/entitlements.mac.plist',
-    entitlementsInherit: 'resources/build/entitlements.mac.plist',
-    ...(isMacRelease
-      ? { sign: resolve(__dirname, './scripts/desktop-distribution/macos/sign-mac-app.mjs') }
-      : {}),
-    signIgnore: [
-      ...bundledRipgrepMacSignIgnore,
-      ...BUNDLED_BUN_AOT_MAC_SIGN_IGNORE,
-      ...orcadTemplateMacSignIgnore,
-      // afterPack signs it before the orcad template hashes it.
-      '/Contents/Resources/agent-browser-darwin-[^/]+$',
-      // afterPack signs this permission-free nested app before sealing the outer bundle.
-      '/Contents/Resources/Orca Menu Bar\\.app(?:/|$)',
-      // afterPack signs these with their own entitlements; osx-sign would replace them with entitlementsInherit (#27320).
-      '/Contents/Resources/Orca Computer Use\\.app(?:/|$)',
-      '/Contents/MacOS/orca-(notification-status|keyboard-layout|process-footprint|socket-owner|provider-exec|process-query)$',
-      ...macTerminalHostSignIgnore
-    ],
-    // Assets.car lets macOS 26+ render the layered icon; icon.icns alone freezes in an old bevel.
-    extendInfo: { ...macUsageDescriptions, CFBundleIconName: 'icon' },
-    // Local macOS builds need no release credentials; hardening/notarization stay on explicit release paths.
-    hardenedRuntime: isMacRelease,
-    // Dev notarization preserves TCC identifier/team identity across cdhash changes; unticketed hourly updates otherwise lose folder grants with EPERM and no prompt.
-    notarize: isMacRelease,
-    extraResources: [
-      ...commonExtraResources,
-      { from: 'resources/build/Assets.car', to: 'Assets.car' },
-      browserRelayResource,
-      worktreeCowCloneExtraResource,
-      ...createPlatformRustHelperResources('darwin'),
-      ...createPackagedRuntimeNodeModuleResources('darwin'),
-      {
-        from: 'resources/darwin/bin/orca',
-        to: 'bin/orca'
-      },
-      {
-        from: 'node_modules/@agent-browser/cli-darwin-${arch}/bin/agent-browser',
-        to: 'agent-browser-darwin-${arch}'
-      },
-      {
-        from: 'native/computer-use-macos/.build/release/Orca Computer Use.app',
-        to: 'Orca Computer Use.app'
-      },
-      {
-        from: 'native/menu-bar-macos/.build/release/Orca Menu Bar.app',
-        to: 'Orca Menu Bar.app'
-      }
-    ],
-    // macOS 26 UNUserNotificationCenter aborts helpers launched from Resources; execute from Contents/MacOS (#7929).
-    extraFiles: [
-      {
-        from: 'native/notification-status-macos/.build/release/orca-notification-status',
-        to: 'MacOS/orca-notification-status'
-      },
-      {
-        from: 'native/keyboard-layout-macos/.build/release/orca-keyboard-layout',
-        to: 'MacOS/orca-keyboard-layout'
-      },
-      {
-        from: 'native/process-footprint-macos/.build/release/orca-process-footprint',
-        to: 'MacOS/orca-process-footprint'
-      },
-      {
-        from: 'native/socket-owner-macos/.build/release/orca-socket-owner',
-        to: 'MacOS/orca-socket-owner'
-      },
-      // Nested executables belong in Contents/MacOS, where afterPack signs them before the app.
-      {
-        from: 'native/provider-exec/.build/darwin-${arch}/orca-provider-exec',
-        to: 'MacOS/orca-provider-exec'
-      },
-      {
-        from: 'native/process-query-macos/.build/darwin-${arch}/orca-process-query',
-        to: 'MacOS/orca-process-query'
-      }
-    ],
-    target: [
-      {
-        target: 'dmg',
-        arch: ['x64', 'arm64']
-      },
-      {
-        target: 'zip',
-        arch: ['x64', 'arm64']
-      }
-    ]
-  },
-  // Why: release builds should fail if signing is unavailable instead of
-  // silently downgrading to ad-hoc artifacts that look shippable in CI logs.
-  forceCodeSigning: isMacRelease,
-  dmg: {
-    artifactName: 'orca-macos-${arch}.${ext}',
-    // LZFSE (macOS 10.11+, app requires 13.4+) is smaller and faster to mount than UDZO.
-    format: 'ULFO',
-    // The 1x size sets the Finder window frame; its last 28pt allow for the title bar.
-    background: 'resources/build/dmg-background.png',
-    iconSize: 96,
-    contents: [
-      { x: 132, y: 133 },
-      { x: 388, y: 133, type: 'link', path: '/Applications' }
-    ]
   },
   linux: {
     // No document MIME types: registering a handler for a subtype no other app claims (like text/markdown on stock GNOME)
@@ -1243,7 +853,7 @@ module.exports = {
     ]
   },
   beforeBuild: electronBuilderNativeRebuild,
-  // Dual-arch builds need target node-pty rebuilds or Intel Macs get arm64 binaries and posix_spawnp failure.
+  // Dual-arch builds need target node-pty rebuilds.
   // beforeBuild performs targeted rebuild then returns false to skip optional cpu-features.
   npmRebuild: true,
   publish: {
@@ -1259,10 +869,12 @@ module.exports = {
 // Stamp the effective channel version where node-mode CLI code can read it.
 function stampPackagedCliVersion(resourcesDir, version) {
   const packageJsonPath = join(resourcesDir, 'app.asar.unpacked', 'out', 'package.json')
-  if (!existsSync(packageJsonPath)) {
-    throw new Error(`Missing unpacked CLI package boundary: ${packageJsonPath}`)
+  let packageJson
+  try {
+    packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8'))
+  } catch (error) {
+    throw new Error(`Missing unpacked CLI package boundary: ${packageJsonPath}`, { cause: error })
   }
-  const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8'))
   writeFileSync(packageJsonPath, `${JSON.stringify({ ...packageJson, version }, null, 2)}\n`)
 }
 
@@ -1298,136 +910,4 @@ function stripGroupWorldWritePermissions(rootDir) {
       }
     }
   }
-}
-
-async function signMacComputerUseHelper(helperAppPath, packager) {
-  if (!existsSync(helperAppPath)) {
-    if (isMacRelease) {
-      throw new Error(`Missing Orca Computer Use helper app at ${helperAppPath}`)
-    }
-    return
-  }
-  const codeSigningInfo =
-    isMacRelease && process.env.CSC_LINK && packager?.codeSigningInfo?.value
-      ? await packager.codeSigningInfo.value
-      : null
-  const identity =
-    process.env.ORCA_COMPUTER_MACOS_SIGN_IDENTITY ??
-    process.env.CSC_NAME ??
-    findInstalledMacSigningIdentity(codeSigningInfo?.keychainFile) ??
-    (isMacRelease ? null : '-')
-  if (!identity) {
-    throw new Error('Missing signing identity for Orca Computer Use helper app')
-  }
-  // Why: TCC grants attach to this nested app's code identity. Sign it before
-  // the outer Orca.app is sealed so production builds preserve that identity.
-  execFileSync('codesign', codesignArgs(identity, helperAppPath), { stdio: 'inherit' })
-  execFileSync('codesign', ['--verify', '--deep', '--strict', helperAppPath], {
-    stdio: 'inherit'
-  })
-}
-
-// electron-builder `Arch` enum: x64=1, arm64=3. A universal (4) slice has no single arch.
-function macSliceArch(archEnum, purpose) {
-  const arch = { 1: 'x64', 3: 'arm64' }[archEnum]
-  if (!arch) {
-    throw new Error(`Unsupported ${purpose} architecture: ${archEnum}`)
-  }
-  return arch
-}
-
-// Why after the node_modules prune: the helper copies this slice's node-pty.
-async function packageMacTerminalHost(appPath, context) {
-  const arch = macSliceArch(context.arch, 'macOS terminal host')
-  await buildMacTerminalHost({
-    appPath,
-    arch,
-    iconPath: resolve(__dirname, '../resources/build/icon.icns'),
-    entitlementsPath: resolve(__dirname, '../resources/build/entitlements.mac.plist'),
-    usageDescriptions: macUsageDescriptions,
-    signCode: (path, { entitlements, identifier }) =>
-      signMacStandaloneHelper(path, 'terminal host', context.packager, entitlements, identifier)
-  })
-  // Only a local build may skip a slice this host cannot run; a shipped slice must serve a PTY.
-  await verifyPackagedMacTerminalHostBoots(appPath, {
-    arch,
-    required: isMacRelease || process.env.CI === 'true'
-  })
-  await verifyMacTerminalHost({
-    appPath,
-    arch,
-    usageDescriptions: macUsageDescriptions,
-    expectedTeamId: isMacRelease ? ORCA_MAC_TEAM_ID : null
-  })
-}
-
-async function signMacStandaloneHelper(helperPath, helperName, packager, entitlements, identifier) {
-  if (!existsSync(helperPath)) {
-    if (isMacRelease) {
-      throw new Error(`Missing ${helperName} helper at ${helperPath}`)
-    }
-    return
-  }
-  const codeSigningInfo =
-    isMacRelease && process.env.CSC_LINK && packager?.codeSigningInfo?.value
-      ? await packager.codeSigningInfo.value
-      : null
-  const identity =
-    process.env.CSC_NAME ??
-    findInstalledMacSigningIdentity(codeSigningInfo?.keychainFile) ??
-    (isMacRelease ? null : '-')
-  if (!identity) {
-    throw new Error(`Missing signing identity for ${helperName} helper`)
-  }
-  // Why: nested executables must be signed before the outer app bundle is sealed.
-  const args = ['--force', '--sign', identity]
-  if (isMacRelease) {
-    args.push('--options', 'runtime', '--timestamp')
-  }
-  if (entitlements) {
-    args.push('--entitlements', entitlements)
-  }
-  if (identifier) {
-    args.push('--identifier', identifier)
-  }
-  args.push(helperPath)
-  execFileSync('codesign', args, { stdio: 'inherit' })
-  execFileSync('codesign', ['--verify', '--strict', helperPath], { stdio: 'inherit' })
-}
-
-function codesignArgs(identity, targetPath) {
-  const args = ['--force', '--deep', '--sign', identity]
-  if (isMacRelease) {
-    args.push(
-      '--options',
-      'runtime',
-      '--timestamp',
-      '--entitlements',
-      resolve(__dirname, '../resources/build/entitlements.computer-use.mac.plist')
-    )
-  }
-  args.push(targetPath)
-  return args
-}
-
-function findInstalledMacSigningIdentity(keychainFile) {
-  try {
-    const output = execFileSync(
-      'security',
-      ['find-identity', '-v', '-p', 'codesigning', ...(keychainFile ? [keychainFile] : [])],
-      {
-        encoding: 'utf8'
-      }
-    )
-    const releaseMatch =
-      output.match(/"([^"]*Developer ID Application:[^"]+)"/) ??
-      output.match(/"([^"]*Apple Distribution:[^"]+)"/)
-    if (releaseMatch?.[1]) {
-      return releaseMatch[1]
-    }
-    if (!isMacRelease) {
-      return output.match(/"([^"]*Apple Development:[^"]+)"/)?.[1] ?? null
-    }
-  } catch {}
-  return null
 }

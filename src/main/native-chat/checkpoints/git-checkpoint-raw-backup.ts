@@ -1,5 +1,4 @@
-import { randomUUID } from 'node:crypto'
-import { lstat, mkdir, readlink, rename, rm } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readlink, rename, rm } from 'node:fs/promises'
 import path from 'node:path'
 import {
   assertParentContainedInRoot,
@@ -15,6 +14,7 @@ import {
   snapshotDirectoryTree,
   snapshotPolicyFilesForPath
 } from './git-checkpoint-file-identity'
+import { writeBackupFileList } from './git-checkpoint-backup-file-list'
 import {
   rollbackBackupEntries,
   type BackupEntry,
@@ -47,8 +47,9 @@ export class RawWorkspaceBackup {
 
   static async create(parentDir: string, operationId: string): Promise<RawWorkspaceBackup> {
     const safeOp = operationId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32)
-    const dir = path.join(parentDir, `orca-rewind-backup-${safeOp}-${randomUUID().slice(0, 8)}`)
-    await mkdir(dir, { recursive: true })
+    await mkdir(parentDir, { recursive: true })
+    // The parent can be the shared temp folder: only this user may read the kept files and names.
+    const dir = await mkdtemp(path.join(parentDir, `orca-rewind-backup-${safeOp}-`))
     // Stamp the start with the workspace's own filesystem clock (same device): Windows file times
     // run ~1 ms ahead of Date.now(), which flagged files written just before rewind as edited.
     return new RawWorkspaceBackup(dir, (await lstat(dir, { bigint: true })).mtimeNs)
@@ -321,6 +322,10 @@ export class RawWorkspaceBackup {
     assertFolderHolds?: () => Promise<void>
   ): Promise<{ failed: number; errors: unknown[] }> {
     return rollbackBackupEntries([...this.entries.values()], assertFolderHolds)
+  }
+
+  writeFileList(showPath: (hostPath: string) => string): Promise<void> {
+    return writeBackupFileList(this.backupDir, [...this.entries.values()], showPath)
   }
 
   async cleanup(): Promise<void> {

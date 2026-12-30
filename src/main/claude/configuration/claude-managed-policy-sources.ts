@@ -1,4 +1,4 @@
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
@@ -12,6 +12,7 @@ import {
   readClaudeMacOsPolicyPlist,
   readClaudeWindowsPolicyValues
 } from './claude-os-policy-settings'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 type SettingsTest = (json: string) => boolean
 
@@ -34,11 +35,14 @@ export async function readClaudeSettingsText(file: string): Promise<string | nul
   ) {
     throw new Error(`Claude settings are inside WSL: ${file}`)
   }
-  const info = await absentAsNull(stat(file))
-  if (info && (!info.isFile() || info.size > MAX_CLAUDE_POLICY_BYTES)) {
-    throw new Error(`Unreadable Claude settings: ${file}`)
+  try {
+    const read = await absentAsNull(
+      readNodeFileWithinLimit(file, MAX_CLAUDE_POLICY_BYTES, { regularFileOnly: true })
+    )
+    return read && read.buffer.toString('utf8')
+  } catch (error) {
+    throw new Error(`Unreadable Claude settings: ${file}`, { cause: error })
   }
-  return info && absentAsNull(readFile(file, 'utf8'))
 }
 
 export async function claudeSettingsFileMatches(

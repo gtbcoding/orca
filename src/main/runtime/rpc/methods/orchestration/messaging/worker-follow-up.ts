@@ -174,6 +174,15 @@ export async function startWorkerFollowUp(args: {
   return { kind: 'started', receipt: started }
 }
 
+// Refusals that claim no effects end with a "No ... effects were applied." sentence; that sentence is what goes.
+function withoutNoEffectsClaim(message: string): string {
+  if (!message.endsWith('effects were applied.')) {
+    return message
+  }
+  const claim = message.indexOf('No ', message.lastIndexOf('.', message.length - 2) + 1)
+  return claim === -1 ? message : message.slice(0, claim).trimEnd()
+}
+
 /** Closing the leftover shell was requested before this refusal and stays requested, so the refusal keeps its cause but not its claim that nothing happened. */
 function afterShellRelease(error: unknown, dispatchId: string): unknown {
   if (!(error instanceof OrchestrationError)) {
@@ -188,10 +197,9 @@ function afterShellRelease(error: unknown, dispatchId: string): unknown {
   ) {
     return error
   }
-  // Refusals that claim no effects end with a "No ... effects were applied." sentence; that sentence is what goes.
   return new OrchestrationError(
     error.code,
-    `${error.message.replace(/\s*No [^.]*effects were applied\.$/, '')} The follow-up did not start, but Orca had already asked to close the shell Dispatch ${dispatchId}'s finished agent left behind.`,
+    `${withoutNoEffectsClaim(error.message)} The follow-up did not start, but Orca had already asked to close the shell Dispatch ${dispatchId}'s finished agent left behind.`,
     { ...data, effectsApplied: true }
   )
 }

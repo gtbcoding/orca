@@ -1,4 +1,12 @@
-import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readdirSync,
+  readSync,
+  constants,
+  fstatSync
+} from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
@@ -10,6 +18,7 @@ import type {
 import { venvInterpreterSegments } from '#shared/editor/notebooks/notebook-venv-location'
 import { errorMessage } from '#shared/errors/error-message'
 import { translateMain } from '../i18n/main-i18n'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 // JSON's ASCII escapes keep Windows code-page output safe for the UTF-8 reader.
 const PROBE =
@@ -91,12 +100,21 @@ function environmentName(executable: string): string {
 }
 
 function readFileHead(path: string, maxBytes: number): string | undefined {
-  // Reject blocking devices/FIFOs; regular procfs files may still report size zero.
-  if (!existsSync(path) || !statSync(path).isFile()) {
-    return undefined
-  }
-  const fd = openSync(path, 'r')
+  let fd: number
   try {
+    // Nonblocking, so opening a FIFO can't hang.
+    fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0))
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return undefined
+    }
+    throw error
+  }
+  try {
+    // Reject devices/FIFOs; regular procfs files may still report size zero.
+    if (!fstatSync(fd).isFile()) {
+      return undefined
+    }
     const buffer = Buffer.alloc(maxBytes)
     return buffer.toString('utf8', 0, readSync(fd, buffer, 0, maxBytes, 0))
   } finally {

@@ -6,6 +6,7 @@ import {
   readdir,
   readFile,
   rm,
+  stat,
   symlink,
   utimes,
   writeFile
@@ -134,6 +135,12 @@ async function backedUpGuide() {
   await backup.capturePath(workspace, 'docs/guide.txt')
   return { workspace, docs, backup }
 }
+
+// The backup can sit in a shared /tmp and holds the names and copies of the user's files.
+it.skipIf(process.platform === 'win32')('keeps other users out of the backup folder', async () => {
+  const { backup } = await backedUpGuide()
+  expect((await stat(backup.backupDir)).mode & 0o777).toBe(0o700)
+})
 
 it('does not overwrite a file that appears while a removed one is put back', async () => {
   const { docs, backup } = await backedUpGuide()

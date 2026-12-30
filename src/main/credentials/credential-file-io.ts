@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { chmod, lstat, mkdir, open, rm, stat, writeFile } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import { chmod, mkdir, open, readlink, rm, stat, writeFile } from 'node:fs/promises'
+import { dirname, isAbsolute, resolve, sep } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
 import {
@@ -150,8 +150,12 @@ export async function stageCredentialFile(
  * through the link so the link and its target keep working; that write is not atomic.
  */
 export async function replaceCredentialMetadataFile(path: string, data: string): Promise<void> {
-  if ((await lstat(path).catch(() => null))?.isSymbolicLink()) {
-    await writeFile(path, data, { encoding: 'utf-8', mode: 0o600 })
+  // Write to the target just read, so a link swapped in meanwhile can't redirect the write.
+  const target = await readlink(path).catch(() => null)
+  if (target !== null) {
+    // Joined unresolved: when the folder is itself a link, `..` must start from where it leads.
+    const file = isAbsolute(target) ? target : `${dirname(path)}${sep}${target}`
+    await writeFile(file, data, { encoding: 'utf-8', mode: 0o600 })
     return
   }
   await stageCredentialFile(path, data)

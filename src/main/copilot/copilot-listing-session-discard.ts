@@ -1,4 +1,4 @@
-import { lstat, open, realpath, rm } from 'node:fs/promises'
+import { realpath, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
@@ -8,6 +8,7 @@ import {
   normalizeRuntimePathForComparison
 } from '#shared/file-access/cross-platform-path'
 import type { AcpListingSession } from '../acp/discovery/acp-model-discovery-policy'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 // Real Copilot workspace.yaml metadata is ~300 bytes; refuse oversized files before buffering/parsing.
@@ -36,36 +37,10 @@ async function canonicalComparisonPath(targetPath: string): Promise<string> {
 }
 
 async function readBoundedRegularFile(filePath: string, maxBytes: number): Promise<string | null> {
-  // Check lstat before open so FIFOs or symlinks cannot block a libuv threadpool worker.
-  const preInfo = await lstat(filePath).catch(() => null)
-  if (!preInfo || !preInfo.isFile() || preInfo.size > maxBytes) {
-    return null
-  }
-  let handle
-  try {
-    handle = await open(filePath, 'r')
-    const info = await handle.stat()
-    if (!info.isFile() || info.size > maxBytes) {
-      return null
-    }
-    const buffer = Buffer.alloc(maxBytes + 1)
-    let offset = 0
-    while (offset < buffer.length) {
-      const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, offset)
-      if (bytesRead === 0) {
-        break
-      }
-      offset += bytesRead
-      if (offset > maxBytes) {
-        return null
-      }
-    }
-    return buffer.subarray(0, offset).toString('utf8')
-  } catch {
-    return null
-  } finally {
-    await handle?.close().catch(() => {})
-  }
+  return readNodeFileWithinLimit(filePath, maxBytes, { noFollow: true }).then(
+    ({ buffer }) => buffer.toString('utf8'),
+    () => null
+  )
 }
 
 /** Copilot cannot delete sessions over ACP, so a listing session is removed from disk after exit

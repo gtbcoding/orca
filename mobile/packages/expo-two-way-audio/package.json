@@ -24,18 +24,12 @@
   "types": "src/index.ts",
   "scripts": {
     "build": "tsc",
-    "clean": "expo-module clean",
-    "dev": "expo-module build",
-    "lint": "expo-module lint",
-    "test": "expo-module test",
     "format": "oxfmt --check .",
     "format:fix": "oxfmt .",
-    "typecheck": "node ../../../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs --project=mobile/tsconfig.json",
-    "expo-module": "expo-module"
+    "typecheck": "node ../../../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs --project=mobile/tsconfig.json"
   },
   "devDependencies": {
     "@types/react": "~19.3.4",
-    "expo-module-scripts": "^56.0.3",
     "expo-modules-core": "~58.2.2"
   },
   "peerDependencies": {

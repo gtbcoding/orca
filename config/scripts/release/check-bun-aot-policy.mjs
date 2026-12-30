@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { lstatSync, readFileSync } from 'node:fs'
+import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
@@ -142,6 +142,28 @@ function readBaseFileAtRef(repoRoot, diffBase, relPath) {
   })
 }
 
+/** The file's text; null when it can't be opened. Checked and read through one handle. */
+function readRegularFile(fullPath, relPath) {
+  let fd = null
+  try {
+    fd = openSync(fullPath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+  } catch (error) {
+    if (error.code !== 'ELOOP') {
+      return null
+    }
+  }
+  try {
+    if (fd === null || !fstatSync(fd).isFile()) {
+      throw new Error(`${relPath} must be a regular file (symlinks are not permitted).`)
+    }
+    return readFileSync(fd, 'utf8')
+  } finally {
+    if (fd !== null) {
+      closeSync(fd)
+    }
+  }
+}
+
 export function checkBunAotPolicyFiles(repoRoot, diffBase) {
   if (diffBase) {
     const verify = spawnSync('git', ['rev-parse', '--verify', '--quiet', `${diffBase}^{commit}`], {
@@ -155,16 +177,7 @@ export function checkBunAotPolicyFiles(repoRoot, diffBase) {
   for (const channel of [...BUN_AOT_POLICY_CHANNELS, ...BUN_AOT_STAGED_HELPER_CHANNELS]) {
     const relPath = `config/bun-aot-policy/${channel}.json`
     const fullPath = join(repoRoot, relPath)
-    let stats = null
-    try {
-      stats = lstatSync(fullPath)
-    } catch {
-      stats = null
-    }
-    if (stats && !stats.isFile()) {
-      throw new Error(`${relPath} must be a regular file (symlinks are not permitted).`)
-    }
-    const candidateRaw = stats ? readFileSync(fullPath, 'utf8') : null
+    const candidateRaw = readRegularFile(fullPath, relPath)
     const baseRaw = diffBase ? readBaseFileAtRef(repoRoot, diffBase, relPath) : null
     validateBunAotPolicyChange({ channel, baseRaw, candidateRaw })
   }

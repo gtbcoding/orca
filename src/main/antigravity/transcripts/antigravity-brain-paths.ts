@@ -1,9 +1,10 @@
 // Brain directory resolution, safe conversation ID checks, and bounded incremental JSONL tailing.
 
-import { open, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { isFileMissing } from '#shared/errors/errno-code'
+import { openLocalRegularFile } from '../../filesystem/local-file-io/local-regular-file-read'
 
 const AGY_DEFAULT_APP_DATA_DIR = 'antigravity-cli'
 const CONVERSATION_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,127}$/
@@ -121,21 +122,25 @@ export async function readAppendedLinesResult(
   if (st.mtimeMs === tail.mtimeMs && st.size === tail.size && tail.offset >= st.size) {
     return { lines: [], status: 'observed' }
   }
-  const truncated = st.size < tail.offset
-  let cursor = truncated ? 0 : tail.offset
-  let remainingToRead = Math.min(st.size - cursor, maxBytesPerTick)
-  if (remainingToRead <= 0) {
-    tail.offset = cursor
-    tail.mtimeMs = st.mtimeMs
-    tail.size = st.size
-    if (truncated) {
-      tail.remainder = Buffer.alloc(0)
-    }
-    return { lines: [], status: 'observed' }
-  }
   const chunks: Buffer[] = []
-  const handle = await open(filePath, 'r')
+  let truncated: boolean
+  let cursor: number
+  const { handle, stats } = await openLocalRegularFile(filePath)
   try {
+    // The file may have been replaced since the check above: count from the one being read.
+    st = stats
+    truncated = st.size < tail.offset
+    cursor = truncated ? 0 : tail.offset
+    let remainingToRead = Math.min(st.size - cursor, maxBytesPerTick)
+    if (remainingToRead <= 0) {
+      tail.offset = cursor
+      tail.mtimeMs = st.mtimeMs
+      tail.size = st.size
+      if (truncated) {
+        tail.remainder = Buffer.alloc(0)
+      }
+      return { lines: [], status: 'observed' }
+    }
     while (remainingToRead > 0) {
       const size = Math.min(remainingToRead, chunkBytes)
       const buffer = Buffer.allocUnsafe(size)

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Plugin } from 'vite'
 
@@ -36,10 +36,16 @@ export function createKatexWoff2OnlyPlugin(): Plugin {
         return
       }
       const manifestPath = join(options.dir, '.vite', 'manifest.json')
-      if (!existsSync(manifestPath)) {
-        return
+      let manifest: string
+      try {
+        manifest = readFileSync(manifestPath, 'utf8')
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+          return
+        }
+        throw error
       }
-      const parsed: unknown = JSON.parse(readFileSync(manifestPath, 'utf8'))
+      const parsed: unknown = JSON.parse(manifest)
       if (!isRecord(parsed)) {
         return
       }

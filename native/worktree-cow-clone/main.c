@@ -37,13 +37,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#if defined(__APPLE__)
-#include <CommonCrypto/CommonDigest.h>
-#include <stdio.h>
-#include <sys/clonefile.h>
-#include <sys/mount.h>
-#include <sys/param.h>
-#elif defined(__linux__)
+#if defined(__linux__)
 #include <linux/fs.h>
 #include <sys/ioctl.h>
 #include <sys/statfs.h>
@@ -117,23 +111,6 @@ static int rm_tree_at(int parent_fd, const char *name) {
   if (fstatat(parent_fd, name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
     return errno == ENOENT ? 0 : -1;
   }
-#if defined(__APPLE__)
-  /* Clear UF_IMMUTABLE on staged copies before unlink/rmdir without following symlinks. */
-  if (!S_ISLNK(st.st_mode) && (st.st_flags & UF_IMMUTABLE) != 0) {
-    int fflags = O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC;
-    if (S_ISDIR(st.st_mode)) {
-      fflags |= O_DIRECTORY;
-    }
-    int cfd = openat(parent_fd, name, fflags);
-    if (cfd >= 0) {
-      if (fchflags(cfd, st.st_flags & ~(uint32_t)UF_IMMUTABLE) != 0) {
-        close(cfd);
-        return -1;
-      }
-      close(cfd);
-    }
-  }
-#endif
   if (!S_ISDIR(st.st_mode)) {
     return unlinkat(parent_fd, name, 0) == 0 || errno == ENOENT ? 0 : -1;
   }
@@ -183,11 +160,6 @@ static void rollback_stage_dir(const char *stage_path) {
 }
 
 static uint64_t stage_nonce(void) {
-#if defined(__APPLE__)
-  uint64_t v = 0;
-  arc4random_buf(&v, sizeof(v));
-  return v;
-#else
   uint64_t v = 0;
   int rfd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
   if (rfd >= 0) {
@@ -200,13 +172,10 @@ static uint64_t stage_nonce(void) {
   struct timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
   return ((uint64_t)ts.tv_sec << 32) ^ (uint64_t)ts.tv_nsec ^ ((uint64_t)getpid() << 16);
-#endif
 }
 
 static int rename_exclusive(const char *old_path, const char *new_path) {
-#if defined(__APPLE__)
-  return renamex_np(old_path, new_path, RENAME_EXCL);
-#elif defined(__linux__)
+#if defined(__linux__)
   long rc = syscall(SYS_renameat2, AT_FDCWD, old_path, AT_FDCWD, new_path, RENAME_NOREPLACE);
   return rc == 0 ? 0 : -1;
 #else
@@ -251,7 +220,7 @@ static int is_safe_index_path(const char *path) {
   return 1;
 }
 
-/* ---------------- Portable SHA-1 & SHA-256 (used on Linux; macOS uses CommonCrypto) ---------------- */
+/* ---------------- Portable SHA-1 & SHA-256 ---------------- */
 
 #if defined(__linux__)
 
@@ -411,35 +380,7 @@ static void compute_sha256(const uint8_t *data, size_t len, uint8_t out[32]) {
 #endif /* __linux__ */
 
 static void compute_index_hash(const uint8_t *data, size_t len, size_t hash_len, uint8_t *out) {
-#if defined(__APPLE__)
-  if (hash_len == 32) {
-    CC_SHA256_CTX ctx;
-    CC_SHA256_Init(&ctx);
-    size_t off = 0;
-    while (off < len) {
-      size_t chunk = len - off;
-      if (chunk > (size_t)UINT32_MAX) {
-        chunk = (size_t)UINT32_MAX;
-      }
-      CC_SHA256_Update(&ctx, data + off, (CC_LONG)chunk);
-      off += chunk;
-    }
-    CC_SHA256_Final(out, &ctx);
-  } else {
-    CC_SHA1_CTX ctx;
-    CC_SHA1_Init(&ctx);
-    size_t off = 0;
-    while (off < len) {
-      size_t chunk = len - off;
-      if (chunk > (size_t)UINT32_MAX) {
-        chunk = (size_t)UINT32_MAX;
-      }
-      CC_SHA1_Update(&ctx, data + off, (CC_LONG)chunk);
-      off += chunk;
-    }
-    CC_SHA1_Final(out, &ctx);
-  }
-#elif defined(__linux__)
+#if defined(__linux__)
   if (hash_len == 32) {
     compute_sha256(data, len, out);
   } else {
@@ -514,18 +455,7 @@ static int linux_probe_ficlone_works(const char *dst_parent) {
 #endif /* __linux__ */
 
 static int cmd_probe(const char *src_path, const char *dst_parent) {
-#if defined(__APPLE__)
-  struct statfs s1, s2;
-  if (statfs(src_path, &s1) != 0 || statfs(dst_parent, &s2) != 0) {
-    return EX_UNSUPPORTED;
-  }
-  if (s1.f_fsid.val[0] == s2.f_fsid.val[0] && s1.f_fsid.val[1] == s2.f_fsid.val[1] &&
-      strcmp(s1.f_fstypename, "apfs") == 0) {
-    puts("apfs");
-    return EX_OK;
-  }
-  return EX_UNSUPPORTED;
-#elif defined(__linux__)
+#if defined(__linux__)
   struct stat st1, st2;
   struct statfs s1;
   if (stat(src_path, &st1) != 0 || stat(dst_parent, &st2) != 0 || statfs(src_path, &s1) != 0) {
@@ -759,22 +689,7 @@ static int linux_clone_tree(const char *src_path, const char *dst_path, int skip
 
 static int clone_tree_impl(const char *src_path, const char *dst_path, int skip_root_dot_git,
                            const char *explicit_stage_dir) {
-#if defined(__APPLE__)
-  (void)skip_root_dot_git;
-  (void)explicit_stage_dir;
-  if (clonefile(src_path, dst_path, CLONE_NOFOLLOW | CLONE_NOOWNERCOPY) != 0) {
-    int err = errno;
-    if (err == EEXIST) {
-      return EX_EXISTS;
-    }
-    if (err == ENOTSUP || err == EXDEV || err == EINVAL) {
-      return EX_UNSUPPORTED;
-    }
-    perror("clonefile");
-    return EX_ERR;
-  }
-  return EX_OK;
-#elif defined(__linux__)
+#if defined(__linux__)
   return linux_clone_tree(src_path, dst_path, skip_root_dot_git, explicit_stage_dir);
 #else
   (void)src_path;
@@ -1130,12 +1045,6 @@ static void *stat_worker(void *arg) {
       w->mismatch = 1;
       return NULL;
     }
-#if defined(__APPLE__)
-    if ((st.st_flags & UF_IMMUTABLE) != 0) {
-      w->mismatch = 1;
-      return NULL;
-    }
-#endif
     if (ftype == 0100000U) {
       if (!S_ISREG(st.st_mode)) {
         w->mismatch = 1;
@@ -1147,17 +1056,10 @@ static void *stat_worker(void *arg) {
         w->mismatch = 1;
         return NULL;
       }
-#if defined(__APPLE__)
-      uint32_t got_msec = (uint32_t)st.st_mtimespec.tv_sec;
-      uint32_t got_mnsec = (uint32_t)st.st_mtimespec.tv_nsec;
-      uint32_t got_csec = (uint32_t)st.st_ctimespec.tv_sec;
-      uint32_t got_cnsec = (uint32_t)st.st_ctimespec.tv_nsec;
-#else
       uint32_t got_msec = (uint32_t)st.st_mtim.tv_sec;
       uint32_t got_mnsec = (uint32_t)st.st_mtim.tv_nsec;
       uint32_t got_csec = (uint32_t)st.st_ctim.tv_sec;
       uint32_t got_cnsec = (uint32_t)st.st_ctim.tv_nsec;
-#endif
       if (got_msec != e->expected_mtime_sec || got_mnsec != e->expected_mtime_nsec) {
         w->mismatch = 1;
         return NULL;
@@ -1197,17 +1099,10 @@ static void *stat_worker(void *arg) {
         w->mismatch = 1;
         return NULL;
       }
-#if defined(__APPLE__)
-      uint32_t got_msec = (uint32_t)st.st_mtimespec.tv_sec;
-      uint32_t got_mnsec = (uint32_t)st.st_mtimespec.tv_nsec;
-      uint32_t got_csec = (uint32_t)st.st_ctimespec.tv_sec;
-      uint32_t got_cnsec = (uint32_t)st.st_ctimespec.tv_nsec;
-#else
       uint32_t got_msec = (uint32_t)st.st_mtim.tv_sec;
       uint32_t got_mnsec = (uint32_t)st.st_mtim.tv_nsec;
       uint32_t got_csec = (uint32_t)st.st_ctim.tv_sec;
       uint32_t got_cnsec = (uint32_t)st.st_ctim.tv_nsec;
-#endif
       uint8_t *p = w->buf + e->off;
       write_be32(p + 0, got_csec);
       write_be32(p + 4, got_cnsec);

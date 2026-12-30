@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { access, readFile, realpath, stat } from 'node:fs/promises'
+import { access, realpath, stat } from 'node:fs/promises'
 import { delimiter, dirname, join, normalize, win32 } from 'node:path'
 import { resolveWindowsPathExecutableDetailedAsync } from '@orca/process-host/windows-path-executable'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
@@ -11,6 +11,7 @@ import {
 import { getDiscoveredSystemConfigFiles } from '../../git/source-control/input-stamps/discovered-system-git-config'
 import { DIFF_STAMP_RACY_WRITE_MARGIN_MS } from '../../git/source-control/input-stamps/worktree-diff-stamp'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 const MAX_RACY_CONFIG_HASH_BYTES = 64 * 1024
 
@@ -272,7 +273,7 @@ export async function readConfigFileSignatureEntry(configPath: string): Promise<
       throw new Error('Recent large config file cannot be proven unchanged')
     }
     try {
-      const raw = await readFile(configPath)
+      const { buffer: raw } = await readNodeFileWithinLimit(configPath, MAX_RACY_CONFIG_HASH_BYTES)
       contentHash = createHash('sha256').update(raw).digest('hex')
       contentText = raw.toString('utf8')
     } catch (error) {

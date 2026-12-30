@@ -13,6 +13,7 @@ import { parseGoogleClientFile } from './google-client-file'
 import { watchedDirectoryDeletionCheck } from '#shared/file-watch/windows-deleted-directory-watch'
 import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 // Google names the key client_secret_<id>.json; a repeat download adds " (1)" before .json.
 export const GOOGLE_KEY_FILE_NAME = /^client_secret_.+\.json$/
@@ -144,7 +145,13 @@ export function observeFolderForGoogleKeyFiles(
       }
       return
     }
-    const text = await readFile(file, 'utf8').catch(() => null)
+    const text = await readNodeFileWithinLimit(file, GOOGLE_CLIENT_FILE_MAX_BYTES, {
+      regularFileOnly: true,
+      pathStats: info
+    }).then(
+      ({ buffer }) => buffer.toString('utf8'),
+      () => null
+    )
     const after = text === null ? null : await stat(file).catch(() => null)
     if (
       text === null ||

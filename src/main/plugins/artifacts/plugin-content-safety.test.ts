@@ -8,6 +8,7 @@ import {
   pluginManifestSchema,
   type PluginManifest
 } from '../../../shared/plugins/manifest/plugin-manifest'
+import { isPlausiblePluginIconSvg } from '#shared/plugins/artifacts/plugin-icon-theme-artifact'
 import { validateDeclaredPluginArtifacts } from './plugin-artifact-validation'
 import { hashPluginTree } from './plugin-content-hash'
 
@@ -64,6 +65,12 @@ describe('declared plugin artifacts', () => {
         validateDeclaredPluginArtifacts(root, pluginManifest, { allowCaseMismatch: true })
       ).resolves.toEqual({ ok: true })
     }
+  })
+
+  // A comment allowed to run past its end marker backtracks exponentially on V8 and hangs the main process.
+  it('ends an icon comment at its first end marker', () => {
+    expect(isPlausiblePluginIconSvg('<!-- a --> <!-- b --> <svg>')).toBe(true)
+    expect(isPlausiblePluginIconSvg('<!-- a --> x --> <svg>')).toBe(false)
   })
 })
 

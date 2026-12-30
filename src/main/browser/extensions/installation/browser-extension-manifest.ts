@@ -1,6 +1,7 @@
-import { readFile, stat } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { parseBrowserExtensionJson } from './browser-extension-json'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 export type BrowserExtensionManifestSummary = {
   name: string
@@ -183,10 +184,10 @@ export async function readBrowserExtensionIconDataUrl(
     return null
   }
   try {
-    if ((await stat(absolute)).size > MAX_ICON_BYTES) {
-      return null
-    }
-    return `data:${mime};base64,${(await readFile(absolute)).toString('base64')}`
+    const { buffer } = await readNodeFileWithinLimit(absolute, MAX_ICON_BYTES, {
+      regularFileOnly: true
+    })
+    return `data:${mime};base64,${buffer.toString('base64')}`
   } catch {
     return null
   }

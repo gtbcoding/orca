@@ -32,6 +32,7 @@ import {
   publishStrandedAgyLogin,
   unmarkAgyLoginAbsent
 } from './agy-stranded-login'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 /** agy's login when it is whole: a file mid-rewrite (agy truncates, then writes) reads as empty or
  *  cut short, and must not replace a good copy. */
@@ -199,7 +200,10 @@ export async function copyAgyLoginIntoAppDataDir(
     }
     // First, so the copy is never taken for a login agy stranded here.
     await unmarkAgyLoginAbsent(folder)
-    if (entry?.isFile() && (await readFile(file)).equals(login)) {
+    const copy = await readNodeFileWithinLimit(file, login.length, { noFollow: true }).catch(
+      () => null
+    )
+    if (copy?.buffer.equals(login)) {
       await chmod(file, 0o600)
     } else {
       staleCopyNeedsReplacement ||= Boolean(entry)

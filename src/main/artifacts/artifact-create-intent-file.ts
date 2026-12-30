@@ -1,4 +1,4 @@
-import { open, readFile, stat } from 'node:fs/promises'
+import { open } from 'node:fs/promises'
 import {
   ARTIFACT_MAX_CONTENT_BYTES,
   ARTIFACT_MAX_REQUEST_BYTES,
@@ -7,6 +7,10 @@ import {
 } from '../../shared/artifacts/artifacts'
 import type { ArtifactWriteBody } from './artifact-cloud-request'
 import type { ArtifactShareScope } from './artifact-share-record-store'
+import {
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 export const MAX_ARTIFACT_CREATE_INTENT_BYTES = ARTIFACT_MAX_REQUEST_BYTES + 128 * 1024
 
@@ -58,19 +62,14 @@ function isScope(value: unknown): value is ArtifactShareScope {
 }
 
 export async function readIntent(path: string): Promise<ArtifactCreateIntent> {
-  let size: number
-  try {
-    size = (await stat(path)).size
-  } catch (error) {
-    throw new Error('Artifact create recovery record could not be read safely.', { cause: error })
-  }
-  if (size > MAX_ARTIFACT_CREATE_INTENT_BYTES) {
-    throw new Error('Artifact create recovery record exceeds the supported size.')
-  }
   let parsed: unknown
   try {
-    parsed = JSON.parse(await readFile(path, 'utf8'))
+    const { buffer } = await readNodeFileWithinLimit(path, MAX_ARTIFACT_CREATE_INTENT_BYTES)
+    parsed = JSON.parse(buffer.toString('utf8'))
   } catch (error) {
+    if (error instanceof NodeFileReadTooLargeError) {
+      throw new Error('Artifact create recovery record exceeds the supported size.')
+    }
     throw new Error('Artifact create recovery record could not be read safely.', { cause: error })
   }
   if (!parsed || typeof parsed !== 'object') {

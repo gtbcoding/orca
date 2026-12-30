@@ -2,15 +2,8 @@ const { existsSync, mkdtempSync, readFileSync, rmSync, statSync } = require('nod
 const { spawn, spawnSync } = require('node:child_process')
 const { randomUUID } = require('node:crypto')
 const { connect } = require('node:net')
-const { tmpdir } = require('node:os')
-const { basename, join, relative } = require('node:path')
+const { join } = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
-const {
-  macTerminalHostPaths
-} = require('../../macos/terminal-host-bundle/macos-terminal-host-bundle.cjs')
-const {
-  macHelperPaths
-} = require('../../macos/terminal-host-bundle/macos-daemon-jit-host-bundle.cjs')
 const {
   daemonProtocolVersion
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.json')
@@ -55,22 +48,9 @@ function verifyPackagedDaemonEntryBoots(resourcesDir, options = {}) {
   console.log('[verify-packaged-daemon-entry] OK — packaged daemon-entry loads under plain Node')
 }
 
-const TERMINAL_HOST_BOOT_TIMEOUT_MS = 20_000
 // Arithmetic so the shell echoing the typed command cannot satisfy the check.
 const TERMINAL_HOST_BOOT_COMMAND = 'echo "OK $((6*7))" && exit'
 const TERMINAL_HOST_BOOT_OUTPUT = 'OK 42'
-
-/** The command prefix that runs a `targetArch` Mach-O here, or null when this host cannot. */
-function macCommandPrefixForArch(targetArch, run = spawnSync) {
-  if (targetArch === process.arch) {
-    return []
-  }
-  if (targetArch === 'x64' && process.arch === 'arm64') {
-    const rosetta = run('/usr/bin/arch', ['-x86_64', '/usr/bin/true'], { timeout: 10_000 })
-    return rosetta.status === 0 ? ['/usr/bin/arch', '-x86_64'] : null
-  }
-  return null
-}
 
 /** Settles with `promise`, or rejects once `deadline` passes. */
 function beforeDeadline(promise, deadline, what) {
@@ -255,80 +235,8 @@ async function runTerminalHostRoundTrip({
   }
 }
 
-/** Boots a clone outside the build tree, so ancestor files cannot satisfy a missing dependency. */
-async function verifyClonedBundleServesPty({
-  bundle,
-  executable,
-  leadingArgs = [],
-  entry,
-  arch,
-  required,
-  name
-}) {
-  const prefix = macCommandPrefixForArch(arch)
-  if (!prefix) {
-    const message = `${name} boot on ${arch} cannot run on this ${process.arch} host`
-    if (required) {
-      throw new Error(`[verify-packaged-daemon-entry] the ${message}`)
-    }
-    console.log(`[verify-packaged-daemon-entry] skipped ${message}`)
-    return
-  }
-  const stderr = []
-  const isolated = mkdtempSync(join(tmpdir(), 'orca-terminal-host-boot-'))
-  const clone = join(isolated, basename(bundle))
-  try {
-    const cloned = spawnSync('/bin/cp', ['-cR', bundle, clone], { encoding: 'utf8' })
-    if (cloned.status !== 0) {
-      throw new Error(`could not clone the helper: ${cloned.stderr.trim()}`)
-    }
-    await runTerminalHostRoundTrip({
-      command: [...prefix, join(clone, relative(bundle, executable)), ...leadingArgs],
-      entry: entry(clone),
-      deadline: Date.now() + TERMINAL_HOST_BOOT_TIMEOUT_MS,
-      stderr
-    })
-  } catch (error) {
-    throw new Error(
-      `[verify-packaged-daemon-entry] the ${arch} ${name} did not serve a PTY: ${error.message}\n${stderr.join('').slice(-2000)}`
-    )
-  } finally {
-    rmSync(isolated, { recursive: true, force: true })
-  }
-  console.log(`[verify-packaged-daemon-entry] OK — ${arch} ${name} served a PTY`)
-}
-
-// Probe helper’s own Node/node-pty round trip under release hardened runtime to exercise allow-jit and same-team library validation before notarization.
-async function verifyPackagedMacTerminalHostBoots(appPath, { arch, required }) {
-  const paths = macTerminalHostPaths(appPath)
-  await verifyClonedBundleServesPty({
-    bundle: paths.bundle,
-    executable: paths.executable,
-    entry: (clone) => join(clone, relative(paths.bundle, paths.entry)),
-    arch,
-    required,
-    name: 'terminal host'
-  })
-}
-
-async function verifyPackagedMacDaemonJitHostBoots(bundle, { arch, required }) {
-  const paths = macHelperPaths(bundle)
-  await verifyClonedBundleServesPty({
-    bundle: paths.bundle,
-    executable: paths.executable,
-    leadingArgs: ['--orca-internal-child'],
-    entry: () => 'daemon-entry',
-    arch,
-    required,
-    name: 'JIT terminal daemon'
-  })
-}
-
 module.exports = {
   assertPackagedDaemonEntryExists,
-  macCommandPrefixForArch,
   runTerminalHostRoundTrip,
-  verifyPackagedDaemonEntryBoots,
-  verifyPackagedMacDaemonJitHostBoots,
-  verifyPackagedMacTerminalHostBoots
+  verifyPackagedDaemonEntryBoots
 }

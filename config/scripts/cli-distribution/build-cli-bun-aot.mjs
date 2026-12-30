@@ -4,7 +4,7 @@
 import '../test-runtime/environment/remove-live-orca-env.mjs'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { ORCAD_EXTERNAL_MODULES } from '../orcad-distribution/server-bundle/orcad-entry-build.mjs'
@@ -78,8 +78,9 @@ if (!isWindows) {
 }
 verifyNativeBinaryFormat(cliBinPath, process.platform, process.arch)
 
-const rawBytes = statSync(cliBinPath).size
-const buildHash = createHash('sha256').update(readFileSync(cliBinPath)).digest('hex').slice(0, 16)
+const cliBin = readFileSync(cliBinPath)
+const rawBytes = cliBin.length
+const buildHash = createHash('sha256').update(cliBin).digest('hex').slice(0, 16)
 writeFileSync(join(outDir, '.build-hash'), `${buildHash}\n`)
 console.log(
   `[build-cli-bun-aot] Built ${cliBinPath} in ${buildSec}s (${(rawBytes / 1048576).toFixed(1)} MB, trim=${supportsTrim ? 'on' : 'off'}, buildHash=${buildHash})`

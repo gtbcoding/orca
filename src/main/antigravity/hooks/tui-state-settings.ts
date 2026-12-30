@@ -155,7 +155,7 @@ export async function installLocalAntigravityTuiStateSettings(options?: {
         await writeHooksJsonAsync(settingsPath, result.config, { expectedRaw: raw, shouldContinue })
       }
       if (shouldContinue?.() !== false) {
-        await writeFile(markerPath, '').catch(() => undefined)
+        await writeFile(markerPath, '', { flag: 'wx' }).catch(() => undefined)
       }
     },
     { shouldContinue }

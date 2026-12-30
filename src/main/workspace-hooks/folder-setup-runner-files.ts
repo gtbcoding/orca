@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { lstat, readFile, readdir, rm, rmdir, unlink, writeFile } from 'node:fs/promises'
+import { readdir, rm, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '#shared/worktree/id'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 const FOLDER_RUNNER_DIR = '.orca'
 const RUNNER_DIR_PREFIX = 'setup-runner-'
@@ -64,11 +65,10 @@ export async function removeTaskFolderSetupRunners(orcaDir: string): Promise<voi
     await rmdir(runnerDir).catch(() => undefined)
   }
   const gitignore = join(orcaDir, '.gitignore')
-  const ignoreStat = await lstat(gitignore).catch(() => null)
-  const ignoreText = ignoreStat?.isFile()
-    ? await readFile(gitignore, 'utf-8').catch(() => null)
-    : null
-  if (ignoreText === RUNNER_GITIGNORE) {
+  const ignored = await readNodeFileWithinLimit(gitignore, RUNNER_GITIGNORE.length, {
+    noFollow: true
+  }).catch(() => null)
+  if (ignored?.buffer.toString('utf8') === RUNNER_GITIGNORE) {
     await unlink(gitignore).catch(() => undefined)
   }
 }

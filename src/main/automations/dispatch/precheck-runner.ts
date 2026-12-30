@@ -166,12 +166,14 @@ function spawnLocalPrecheck(
 
     const childEnv = { ...process.env, ...env }
     applyHostHookOrcaCliEnv(childEnv)
+    // nosemgrep: spawn-shell-true
     const child = spawn(command, {
       cwd: target.cwd,
       detached: process.platform !== 'win32',
       // Nothing writes precheck input; an open stdin pipe hangs commands that read to EOF.
       stdio: ['ignore', 'pipe', 'pipe'],
       env: childEnv,
+      // The user writes this command line and expects shell syntax.
       shell: true,
       windowsHide: true
     })

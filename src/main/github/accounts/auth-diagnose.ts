@@ -37,7 +37,7 @@ export function parseAuthStatus(text: string): GhAuthAccount[] {
   for (const rawLine of text.split('\n')) {
     const line = rawLine.replace(/\r$/, '')
     // Accept single-label Enterprise hosts and optional trailing colons.
-    const hostMatch = line.match(/^([a-z0-9][a-z0-9.-]*(?::\d+)?)\s*:?\s*$/i)
+    const hostMatch = line.trimEnd().match(/^([a-z0-9][a-z0-9.-]*(?::\d+)?)(?:\s*:)?$/i)
     if (hostMatch && !/^logged\b/i.test(line)) {
       flushCurrent()
       currentHost = hostMatch[1]
@@ -77,7 +77,7 @@ export function parseAuthStatus(text: string): GhAuthAccount[] {
       current.active = activeMatch[1].toLowerCase() === 'true'
       continue
     }
-    const scopesMatch = line.match(/Token scopes:\s*(.+)$/i)
+    const scopesMatch = line.match(/Token scopes:(.*)/i)
     if (scopesMatch) {
       current.scopes = scopesMatch[1]
         .split(',')

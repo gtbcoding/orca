@@ -3,6 +3,8 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { DiscoveredGitRepoRoot } from '#shared/project/source-control/multi-repo-source-control-types'
 import { isCanonicalPathContained } from '../task-folder/task-folder-symlink'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { MAX_GITFILE_BYTES } from '#shared/git/metadata/gitdir-marker-payload'
 
 export type NestedGitDiscoveryOptions = {
   /** Maximum directory depth below workspaceRoot to scan (default: 2). */
@@ -54,7 +56,11 @@ async function probeGitMarker(
       return 'dir'
     }
     if (stat.isFile()) {
-      const raw = await fs.readFile(gitEntryPath, 'utf8')
+      const { buffer } = await readNodeFileWithinLimit(gitEntryPath, MAX_GITFILE_BYTES, {
+        noFollow: true,
+        pathStats: stat
+      })
+      const raw = buffer.toString('utf8')
       const match = /^gitdir:\s*(.+)$/m.exec(raw)
       const targetRaw = match?.[1]?.trim()
       if (!targetRaw) {

@@ -1,7 +1,7 @@
 import * as path from 'node:path'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { waitForPromiseWithSignal } from '../../concurrency/abort-signal-reason'
-import { parseGitdirMarkerPayload } from '../metadata/gitdir-marker-payload'
+import { parseGitdirMarkerPayload, MAX_GITFILE_BYTES } from '../metadata/gitdir-marker-payload'
 import { runWithGitOperationLock } from '../commands/git-operation-lock'
 import {
   findGitSubcommandIndex,
@@ -12,6 +12,7 @@ import {
   isWslUncPath,
   toWindowsWslDrivePath
 } from '../../file-access/wsl-paths'
+import { readNodeFileWithinLimit } from '../../file-content/node-bounded-file-reader'
 
 function abortError(): Error {
   const error = new Error('The operation was aborted.')
@@ -150,8 +151,12 @@ async function fetchLockPath(
         gitDir = dotGitPath
         break
       }
-      const contents = await readFile(dotGitPath, { encoding: 'utf-8', signal })
-      const marker = parseGitdirMarkerPayload(contents)
+      const { buffer } = await readNodeFileWithinLimit(dotGitPath, MAX_GITFILE_BYTES, {
+        regularFileOnly: true,
+        pathStats: metadata,
+        signal
+      })
+      const marker = parseGitdirMarkerPayload(buffer.toString('utf8'))
       if (marker) {
         gitDir = resolveMetadataPointer(current, marker)
         break

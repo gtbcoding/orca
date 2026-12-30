@@ -1,4 +1,3 @@
-import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { renameFileWithWindowsRetry } from '#shared/file-write/windows-retry-file-operations'
 import { isPlainRecord } from '#shared/validation/plain-record'
@@ -10,6 +9,8 @@ import {
   PLUGIN_STORAGE_VALUE_MAX_BYTES
 } from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
 import type { PluginJsonValue } from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
+import { readNodeFileSyncWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 // Keep plugin data/settings in separate qualified-key files (adapted from community PR #5801).
 
@@ -35,17 +36,14 @@ export class PluginStoreFile<T> {
   read(): { held: T; corrupt: boolean } | null {
     let contents: string
     try {
-      const stat = statSync(this.filePath, { throwIfNoEntry: false })
-      if (!stat || stat.size === 0) {
-        return { held: this.empty(), corrupt: false }
-      }
-      if (stat.size > PLUGIN_STORAGE_TOTAL_MAX_BYTES) {
-        // Oversize is as unprovable as a read denial: the keys beyond the cap are still in the file.
-        return null
-      }
-      contents = readFileSync(this.filePath, 'utf8')
-    } catch {
-      return null
+      // Oversize is as unprovable as a read denial: the keys beyond the cap are still in the file.
+      const { buffer } = readNodeFileSyncWithinLimit(this.filePath, PLUGIN_STORAGE_TOTAL_MAX_BYTES)
+      contents = buffer.toString('utf8')
+    } catch (error) {
+      return isDefinitiveAbsence(error) ? { held: this.empty(), corrupt: false } : null
+    }
+    if (contents === '') {
+      return { held: this.empty(), corrupt: false }
     }
     try {
       const parsed: unknown = JSON.parse(contents)

@@ -7,7 +7,6 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { appendBuildOldSpaceOption } from '../../tool-invocation/node-old-space-limit.mjs'
 import { ensureUnpackagedProviderExec } from '../../native-build/posix/unpackaged-provider-exec.mjs'
-import { buildHostProcessQueryMacos } from '../../native-build/macos/build-process-query-macos.mjs'
 import { withRolldownThreadLimit } from '../../tool-invocation/rolldown-thread-limit.mjs'
 import {
   RENDERER_BUILD_DIR,
@@ -86,7 +85,6 @@ async function finishBuild() {
   if ((!target || target === 'main') && process.platform !== 'win32') {
     try {
       ensureUnpackagedProviderExec()
-      buildHostProcessQueryMacos()
     } catch (error) {
       console.error(error)
       process.exit(1)

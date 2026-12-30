@@ -10,6 +10,7 @@ import { readAllWorktreeMetaForRepo } from '../../persistence/host-qualified-wor
 import { windowsDriveSeparatorKey } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import { createSessionWorktreeLookup } from './session-worktree-ids-for-repo'
 import { rekeyStoredWindowsSeparatorWorktreeIds } from './windows-separator-worktree-meta'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 const exists = (path: string): Promise<boolean> =>
   stat(path).then(
@@ -150,8 +151,10 @@ async function prependTakenHistory(taken: string, target: string): Promise<boole
   const lines = await readFile(taken)
   const older =
     lines.length > 0 && lines.at(-1) !== 0x0a ? Buffer.concat([lines, Buffer.from('\n')]) : lines
-  const before = await stat(target)
-  const newer = await readFile(target)
+  const { buffer: newer, stats: before } = await readNodeFileWithinLimit(
+    target,
+    Number.MAX_SAFE_INTEGER
+  )
   // A crash before the removal below leaves the older lines already in front.
   if (!newer.subarray(0, older.length).equals(older)) {
     const temp = durableWriteTempPath(target)

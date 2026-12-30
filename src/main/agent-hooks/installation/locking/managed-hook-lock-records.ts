@@ -3,6 +3,7 @@ import { link, lstat, readdir, readFile, rename, unlink, writeFile } from 'node:
 import { join } from 'node:path'
 import { readManagedHookProcessIdentity } from './managed-hook-owner-identity'
 import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 const UUID_PATTERN = '[\\da-f]{8}-[\\da-f]{4}-[1-5][\\da-f]{3}-[89ab][\\da-f]{3}-[\\da-f]{12}'
 const OWNER_FILE_PATTERN = new RegExp(
@@ -21,6 +22,8 @@ const CLAIM_RECORD_PATTERN = new RegExp(
   `^managed-hook-install\\.claim-(${UUID_PATTERN})-(${UUID_PATTERN})\\.json$`,
   'i'
 )
+// Records are a few hundred bytes.
+const MAX_LOCK_RECORD_BYTES = 64 * 1024
 const activeOwnerTokens = new Set<string>()
 
 export type ManagedHookLockOwner = {
@@ -185,11 +188,13 @@ export async function tryCreateManagedHookLock(
 }
 
 async function cleanOwnerEntry(path: string, token: string, hostIdentity: string): Promise<void> {
-  const stats = await lstat(path)
+  const { buffer, stats } = await readNodeFileWithinLimit(path, MAX_LOCK_RECORD_BYTES, {
+    noFollow: true
+  })
   if (stats.nlink !== 1) {
     return
   }
-  const owner = parseOwner(await readFile(path, 'utf8'), token)
+  const owner = parseOwner(buffer.toString('utf8'), token)
   if (!owner || owner.hostIdentity !== hostIdentity) {
     return
   }

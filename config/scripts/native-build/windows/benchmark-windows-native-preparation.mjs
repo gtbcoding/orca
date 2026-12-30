@@ -163,12 +163,8 @@ function binaryReceipt(snapshot) {
     )
   ]
   return paths.map((path) => {
-    assert(existsSync(path), `Missing prepared artifact: ${path}`)
-    return {
-      path: relative(snapshot, path),
-      bytes: statSync(path).size,
-      sha256: hash(readFileSync(path))
-    }
+    const artifact = readFileSync(path)
+    return { path: relative(snapshot, path), bytes: artifact.length, sha256: hash(artifact) }
   })
 }
 

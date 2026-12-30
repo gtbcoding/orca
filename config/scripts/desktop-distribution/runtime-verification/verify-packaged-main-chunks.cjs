@@ -47,10 +47,15 @@ function resolveRelativeJsTarget(fromFile, specifier) {
 
 function readAsarMainChunksEntries(resourcesDir) {
   const asarPath = join(resourcesDir, 'app.asar')
-  if (!existsSync(asarPath)) {
-    return null
+  let fd
+  try {
+    fd = openSync(asarPath, 'r')
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      return null
+    }
+    throw error
   }
-  const fd = openSync(asarPath, 'r')
   try {
     const headerLead = Buffer.alloc(16)
     readSync(fd, headerLead, 0, 16, 0)

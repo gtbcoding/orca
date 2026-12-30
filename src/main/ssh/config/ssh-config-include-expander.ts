@@ -1,8 +1,13 @@
-import { existsSync, globSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, globSync, realpathSync } from 'node:fs'
 import { homedir, hostname, userInfo } from 'node:os'
 import { posix, win32 } from 'node:path'
 import { compareCodePoints } from '../../../shared/sidebar-list/sorting/text-order'
 import { parseSshConfigDirective, splitOpenSshArguments } from './ssh-config-arguments'
+import {
+  NodeFileNotRegularError,
+  NodeFileReadTooLargeError,
+  readNodeFileSyncWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 type PathApi = typeof posix | typeof win32
 
@@ -103,21 +108,20 @@ function readCachedFile(filePath: string, context: IncludeExpansionContext): str
   }
 
   try {
-    const stats = statSync(filePath)
-    if (!stats.isFile()) {
-      console.warn(`[ssh] Skipping SSH config include "${filePath}": not a regular file`)
-      return null
-    }
-    if (stats.size > MAX_INCLUDE_FILE_BYTES) {
-      console.warn(
-        `[ssh] Skipping SSH config include "${filePath}": size ${stats.size} exceeds ${MAX_INCLUDE_FILE_BYTES} bytes`
-      )
-      return null
-    }
-    const content = readFileSync(filePath, 'utf-8')
+    const { buffer } = readNodeFileSyncWithinLimit(filePath, MAX_INCLUDE_FILE_BYTES, {
+      regularFileOnly: true
+    })
+    const content = buffer.toString('utf8')
     context.cache.set(filePath, content)
     return content
-  } catch {
+  } catch (error) {
+    if (error instanceof NodeFileNotRegularError) {
+      console.warn(`[ssh] Skipping SSH config include "${filePath}": not a regular file`)
+    } else if (error instanceof NodeFileReadTooLargeError) {
+      console.warn(
+        `[ssh] Skipping SSH config include "${filePath}": size ${error.observedBytes} exceeds ${MAX_INCLUDE_FILE_BYTES} bytes`
+      )
+    }
     return null
   }
 }

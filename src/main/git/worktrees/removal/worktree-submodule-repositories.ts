@@ -1,17 +1,21 @@
 import type { Dirent } from 'node:fs'
-import { lstat, readdir, readFile, realpath } from 'node:fs/promises'
+import { lstat, readdir, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import { resolveGitMetadataPath } from '#shared/git/metadata/git-metadata-path'
-import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
+import {
+  parseGitdirMarkerPayload,
+  MAX_GITFILE_BYTES
+} from '#shared/git/metadata/gitdir-marker-payload'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import type { GitExecOptions } from '../../command-runner/git-exec-options'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { isValidGitDirectory } from '../../source-control/resolve-git-dir'
 import { getErrorCode } from '../worktree-operation-options'
 import { isHiddenTrackedFile } from './hidden-tracked-edits'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 // Bounds the Git processes one removal check runs at once across submodules.
 export const SUBMODULE_CHECK_CONCURRENCY = 4
@@ -150,7 +154,14 @@ async function readSubmoduleRepository(
   if (entry.isDirectory()) {
     return realpath(marker)
   }
-  const gitdir = entry.isFile() ? parseGitdirMarkerPayload(await readFile(marker, 'utf8')) : null
+  let gitdir: string | null = null
+  if (entry.isFile()) {
+    const { buffer } = await readNodeFileWithinLimit(marker, MAX_GITFILE_BYTES, {
+      noFollow: true,
+      pathStats: entry
+    })
+    gitdir = parseGitdirMarkerPayload(buffer.toString('utf8'))
+  }
   const resolved = gitdir ? resolveGitMetadataPath(submodule, gitdir, { wslDistro }) : null
   if (!resolved) {
     throw new Error(`Unreadable submodule marker: ${marker}`)

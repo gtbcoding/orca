@@ -1,5 +1,15 @@
 import { hash } from 'node:crypto'
-import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync
+} from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import {
   restoreSharedOutput,
@@ -43,6 +53,16 @@ function describeBuild() {
   return JSON.stringify(files.sort())
 }
 
+// A cached manifest that is a link could name any file.
+function readManifest() {
+  const fd = openSync(manifest, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+  try {
+    return fstatSync(fd).isFile() ? readFileSync(fd, 'utf8') : null
+  } finally {
+    closeSync(fd)
+  }
+}
+
 if (process.argv[2] === 'seed') {
   mkdirSync(staging)
   if (!restoreSharedOutput(inputs, build)) {
@@ -50,7 +70,7 @@ if (process.argv[2] === 'seed') {
   }
   writeFileSync(manifest, describeBuild())
 } else {
-  if (!lstatSync(manifest).isFile() || describeBuild() !== readFileSync(manifest, 'utf8')) {
+  if (describeBuild() !== readManifest()) {
     throw new Error('Cached xterm output does not match the manifest')
   }
   saveSharedOutput(inputs, build)

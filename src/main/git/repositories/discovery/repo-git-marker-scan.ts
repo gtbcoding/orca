@@ -1,9 +1,13 @@
-import { readFileSync, realpathSync, statSync } from 'node:fs'
+import { readFileSync, realpathSync, statSync, type Stats } from 'node:fs'
 import { resolveRealPathSync } from '#shared/file-access/real-path-sync'
 import { dirname, isAbsolute, join, relative } from 'node:path'
 import { normalizeRuntimePathSeparators } from '#shared/file-access/cross-platform-path'
 import { resolveGitMetadataPath } from '#shared/git/metadata/git-metadata-path'
-import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
+import {
+  parseGitdirMarkerPayload,
+  MAX_GITFILE_BYTES
+} from '#shared/git/metadata/gitdir-marker-payload'
+import { readNodeFileSyncWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 export type GitMarkerScanResult =
   | { status: 'valid'; rootPath: string }
@@ -90,7 +94,7 @@ function pathsReferToSameEntry(leftPath: string, rightPath: string): boolean {
 
 function scanWorktreeMarkerSync(worktreePath: string): GitMarkerScanResult {
   const dotGit = join(worktreePath, '.git')
-  let marker: ReturnType<typeof statSync>
+  let marker: Stats
   try {
     marker = statSync(dotGit)
   } catch {
@@ -105,7 +109,11 @@ function scanWorktreeMarkerSync(worktreePath: string): GitMarkerScanResult {
   if (marker.isFile()) {
     let gitDir: string | null
     try {
-      gitDir = parseGitdirFile(worktreePath, readFileSync(dotGit, 'utf8'))
+      const { buffer } = readNodeFileSyncWithinLimit(dotGit, MAX_GITFILE_BYTES, {
+        regularFileOnly: true,
+        pathStats: marker
+      })
+      gitDir = parseGitdirFile(worktreePath, buffer.toString('utf8'))
     } catch {
       return { status: 'invalid' }
     }

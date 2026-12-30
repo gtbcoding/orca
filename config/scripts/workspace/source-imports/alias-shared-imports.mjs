@@ -21,10 +21,18 @@ const skipped = new Set(
 let files = 0
 let rewritten = 0
 for (const file of listTrackedFiles(process.cwd(), targets)) {
-  if (skipped.has(file) || !existsSync(file)) {
+  if (skipped.has(file)) {
     continue
   }
-  const contents = readFileSync(file, 'utf8')
+  let contents
+  try {
+    contents = readFileSync(file, 'utf8')
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      continue
+    }
+    throw error
+  }
   const imports = findRelativeSharedImports(file, contents, existsSync)
   if (imports.length > 0) {
     writeFileSync(file, rewriteSharedImports(contents, imports))

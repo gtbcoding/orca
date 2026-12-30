@@ -1,4 +1,3 @@
-import { readFile, stat } from 'node:fs/promises'
 import { clampUsedPercent } from '#shared/agent-usage/display/usage-percentage-display'
 import type {
   AntigravityAccountUsage,
@@ -23,6 +22,10 @@ import {
 } from '#shared/agent-usage/rate-limits/usage-readings-types'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 import { PendingReadingsOps, readingsAccountKey } from './pending-readings-ops'
+import {
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 // Chart cache: batch rewrites (stop() flushes), prune hourly or after a clock rollback.
 const WRITE_DEBOUNCE_MS = 5 * 60_000
@@ -153,26 +156,24 @@ export class UsageReadingsStore {
 
   private async loadFromDisk(): Promise<void> {
     try {
-      const info = await stat(this.filePath)
-      if (info.size > MAX_READINGS_FILE_BYTES) {
-        console.warn('[usage-readings] Ignoring oversized readings store, starting empty')
+      const { buffer } = await readNodeFileWithinLimit(this.filePath, MAX_READINGS_FILE_BYTES)
+      const rawText = buffer.toString('utf8')
+      const parsed = parseUsageReadingsSnapshot(JSON.parse(rawText))
+      if (!parsed) {
+        console.warn('[usage-readings] Ignoring invalid readings store schema')
       } else {
-        const rawText = await readFile(this.filePath, 'utf-8')
-        const parsed = parseUsageReadingsSnapshot(JSON.parse(rawText))
-        if (!parsed) {
-          console.warn('[usage-readings] Ignoring invalid readings store schema')
+        this.snapshot = parsed.snapshot
+        const pruned = this.pruneExpired(Math.floor(this.now() / 1000))
+        if (!pruned && !parsed.sanitized) {
+          this.writer.primeCommittedContent(rawText)
         } else {
-          this.snapshot = parsed.snapshot
-          const pruned = this.pruneExpired(Math.floor(this.now() / 1000))
-          if (!pruned && !parsed.sanitized) {
-            this.writer.primeCommittedContent(rawText)
-          } else {
-            this.markDirtyAndSchedule()
-          }
+          this.markDirtyAndSchedule()
         }
       }
     } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+      if (error instanceof NodeFileReadTooLargeError) {
+        console.warn('[usage-readings] Ignoring oversized readings store, starting empty')
+      } else if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
         console.warn('[usage-readings] Failed to load readings store, starting empty:', error)
         this.snapshot = createEmptyUsageReadingsSnapshot()
       }

@@ -29,11 +29,11 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromisesModule>()
   return {
     ...actual,
-    readFile: vi.fn((...args: Parameters<typeof actual.readFile>) => {
+    open: vi.fn((...args: Parameters<typeof actual.open>) => {
       if (String(args[0]).endsWith('bot-skill-copies.json')) {
         counts.manifestReads += 1
       }
-      return actual.readFile(...args)
+      return actual.open(...args)
     }),
     realpath: vi.fn((...args: Parameters<typeof actual.realpath>) => {
       if (String(args[0]).includes(`${join('.agents', 'skills')}${sep}`)) {

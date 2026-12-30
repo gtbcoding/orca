@@ -3,13 +3,9 @@ import { pathToFileURL } from 'node:url'
 import { isDocsOnlyPath } from '../../workflow/source-routing/pr-code-change-scope.mjs'
 
 const NON_TEST_FILES = new Set([
-  'mobile/Gemfile',
-  'mobile/Gemfile.lock',
   'mobile/README.md',
-  '.github/workflows/mobile-ios-release.yml',
   'config/scripts/workflow/source-routing/pr-code-change-scope.mjs',
-  'config/scripts/workflow/source-routing/pr-package-test-paths.mjs',
-  'config/scripts/mobile-web/check-entry/mobile-release-check-scope.mjs'
+  'config/scripts/workflow/source-routing/pr-package-test-paths.mjs'
 ])
 
 const DESKTOP_SUITE_PREFIXES = [
@@ -38,8 +34,7 @@ export function shouldRunMobileTests(files) {
         (!isDocsOnlyPath(file) &&
           !NON_TEST_FILES.has(file) &&
           !isDesktopSuite(file) &&
-          !file.startsWith('mobile/docs/') &&
-          !file.startsWith('mobile/fastlane/'))
+          !file.startsWith('mobile/docs/'))
     )
   )
 }

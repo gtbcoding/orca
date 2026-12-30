@@ -1,5 +1,5 @@
 // QR public keys let paired clients derive application-layer ECDH encryption over plain WebSockets.
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import {
@@ -11,6 +11,7 @@ import {
   E2EE_KEYPAIR_FILENAME as KEYPAIR_FILENAME,
   MAX_E2EE_KEYPAIR_FILE_BYTES as MAX_KEYPAIR_FILE_BYTES
 } from '../../../../../shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
+import { readNodeFileSyncWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 const KEYPAIR_VERSION = 1
 
@@ -44,10 +45,8 @@ export function loadOrCreateE2EEKeypair(userDataPath: string): E2EEKeypair {
     try {
       hardenExistingSecureFile(filePath)
       // Bound synchronous startup reads; valid keypair files are tiny.
-      if (statSync(filePath).size > MAX_KEYPAIR_FILE_BYTES) {
-        throw new Error('E2EE keypair file is too large')
-      }
-      const raw: KeypairFile = JSON.parse(readFileSync(filePath, 'utf-8'))
+      const { buffer } = readNodeFileSyncWithinLimit(filePath, MAX_KEYPAIR_FILE_BYTES)
+      const raw: KeypairFile = JSON.parse(buffer.toString('utf8'))
       if (raw.v === KEYPAIR_VERSION && raw.publicKeyB64 && raw.secretKeyB64) {
         const publicKey = Uint8Array.from(Buffer.from(raw.publicKeyB64, 'base64'))
         const secretKey = Uint8Array.from(Buffer.from(raw.secretKeyB64, 'base64'))

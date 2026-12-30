@@ -1,4 +1,4 @@
-import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { lstat, readdir, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
@@ -7,8 +7,10 @@ import {
   RUNTIME_RELEASE_RECEIPT,
   runtimeReleaseId,
   type InstalledRuntimeReleases,
-  type ManagedRuntimePin
+  type ManagedRuntimePin,
+  isRejectedReceipt
 } from './managed-runtime-release'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 const RECEIPT_MAX_BYTES = 8 * 1024
 const VERSION_ORDER = new Intl.Collator(undefined, { numeric: true })
@@ -38,17 +40,14 @@ function parseJson(text: string): unknown {
 async function readReleaseAsync(folder: string, version: string): Promise<ReleaseRead> {
   try {
     const receiptPath = join(folder, RUNTIME_RELEASE_RECEIPT)
-    const [folderStat, receiptStat] = await Promise.all([lstat(folder), lstat(receiptPath)])
-    if (
-      !folderStat.isDirectory() ||
-      !receiptStat.isFile() ||
-      receiptStat.size > RECEIPT_MAX_BYTES
-    ) {
+    const [folderStat, { buffer }] = await Promise.all([
+      lstat(folder),
+      readNodeFileWithinLimit(receiptPath, RECEIPT_MAX_BYTES, { noFollow: true })
+    ])
+    if (!folderStat.isDirectory()) {
       return 'broken'
     }
-    const receipt = runtimeReleaseReceiptSchema.safeParse(
-      parseJson(await readFile(receiptPath, 'utf8'))
-    )
+    const receipt = runtimeReleaseReceiptSchema.safeParse(parseJson(buffer.toString('utf8')))
     if (
       !receipt.success ||
       receipt.data.version !== version ||
@@ -73,7 +72,7 @@ async function readReleaseAsync(folder: string, version: string): Promise<Releas
     }
     return { releaseId: receipt.data.releaseId }
   } catch (error) {
-    return isDefinitiveAbsence(error) ? 'broken' : 'unreadable'
+    return isDefinitiveAbsence(error) || isRejectedReceipt(error) ? 'broken' : 'unreadable'
   }
 }
 

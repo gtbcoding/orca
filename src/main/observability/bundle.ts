@@ -2,10 +2,10 @@
 // so a compromised renderer cannot substitute upload bytes.
 
 import { randomBytes } from 'node:crypto'
-import { readFileSync, statSync } from 'node:fs'
 import { MAX_BUNDLE_BYTES } from './diagnostic-bundle-limits'
 import { listRotatedFiles } from './local-file-sink'
 import { redactValue } from '../../shared/observability/redactor'
+import { readNodeFileSyncWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 const DEFAULT_LOOKBACK_MINUTES = 30
 /** Reserved floor; unused space returns to traces. */
@@ -79,12 +79,8 @@ function collectNewestRecords(
   for (const file of files) {
     let text: string
     try {
-      // Stat before reading to bound allocation from tampered files.
-      const size = statSync(file).size
-      if (size > 50 * 1024 * 1024) {
-        continue
-      }
-      text = readFileSync(file, 'utf8')
+      // Bound allocation from tampered files.
+      text = readNodeFileSyncWithinLimit(file, 50 * 1024 * 1024).buffer.toString('utf8')
     } catch {
       continue
     }

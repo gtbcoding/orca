@@ -1,4 +1,3 @@
-import { readFile, stat } from 'node:fs/promises'
 import { AgentTokenUsageReporter } from '../reporting/token-usage/agent-token-usage-reporter'
 import { join, parse } from 'node:path'
 import type { UsageStoreHost } from '../usage-store-host'
@@ -17,6 +16,10 @@ import type {
 } from './usage-provider-store-contract'
 import { isFileMissing } from '../../../shared/errors/errno-code'
 import { errorMessage } from '../../../shared/errors/error-message'
+import {
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 const STALE_MS = 5 * 60_000
 // Keep large cache parsing on the worker; small reports use async reads on the caller thread.
@@ -153,11 +156,19 @@ export abstract class UsageProviderStoreLifecycle<
       if (this.stopping) {
         return
       }
-      if ((await stat(cacheFile)).size > MAIN_THREAD_PARSE_MAX_BYTES) {
+      const read = await readNodeFileWithinLimit(cacheFile, MAIN_THREAD_PARSE_MAX_BYTES).catch(
+        (error: unknown) => {
+          if (error instanceof NodeFileReadTooLargeError) {
+            return null
+          }
+          throw error
+        }
+      )
+      if (!read) {
         await this.loadOnWorker(cacheFile)
         return
       }
-      const text = await readFile(cacheFile, 'utf-8')
+      const text = read.buffer.toString('utf8')
       const parsed: State = JSON.parse(text)
       if (
         Array.isArray(parsed[this.config.sourceKey]) &&

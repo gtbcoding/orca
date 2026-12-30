@@ -1,6 +1,6 @@
 // Manifest persistence and digest verification for Orca-managed bot skill copies.
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdir, readFile, rm } from 'node:fs/promises'
+import { lstat, mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
@@ -8,10 +8,12 @@ import { realFolderUnderRoot } from '../../filesystem/real-folder-under-root'
 import { createSettledFileCache, type RecordedSkillTreeStat } from './bot-skill-copy-stat-cache'
 import { compareCodeUnits, digestSkillTree, inspectPathState } from './bot-skill-copy-tree'
 import { isPlainRecord } from '#shared/validation/plain-record'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 const COPIES_MANIFEST_DIR = '.orca'
 const COPIES_MANIFEST_FILE = 'bot-skill-copies.json'
 const COPIES_MANIFEST_VERSION = 1
+const MAX_COPIES_MANIFEST_BYTES = 16 * 1024 * 1024
 const SHA256_HEX = /^[a-f0-9]{64}$/u
 const manifestCache = createSettledFileCache<ReadonlyMap<string, ManagedSkillCopyEntry>>(4_096)
 
@@ -267,7 +269,10 @@ export async function readManagedSkillCopies(
   const readStartedAtMs = Date.now()
   let parsed: unknown
   try {
-    parsed = JSON.parse(await readFile(manifestPath, 'utf8'))
+    const { buffer } = await readNodeFileWithinLimit(manifestPath, MAX_COPIES_MANIFEST_BYTES, {
+      noFollow: true
+    })
+    parsed = JSON.parse(buffer.toString('utf8'))
   } catch (error) {
     return miss(isDefinitiveAbsence(error))
   }

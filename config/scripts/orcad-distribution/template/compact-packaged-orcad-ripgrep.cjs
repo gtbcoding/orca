@@ -57,28 +57,6 @@ function compactPackagedOrcadRipgrep(resourcesDir) {
   return removedBytes
 }
 
-/** Reseal shared darwin ripgrep binaries after macOS codesigning rewrites them. */
-function resealSignedDarwinPackagedRipgrep(resourcesDir) {
-  const templateDir = join(resourcesDir, 'orcad-template')
-  const manifestPath = join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME)
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  let updated = false
-  for (const [target, entry] of Object.entries(manifest.targets)) {
-    const filename = orcadTemplatePackagedRipgrep(
-      manifest.schemaVersion,
-      target,
-      entry.packagedRipgrep
-    )
-    if (filename?.startsWith('ripgrep/darwin-')) {
-      entry.files[filename] = sha256(join(resourcesDir, ...filename.split('/')))
-      updated = true
-    }
-  }
-  if (updated) {
-    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
-  }
-}
-
 /** Reseal only shared binaries explicitly returned by the Windows signer. */
 function resealSignedPackagedRipgrep(resourcesDir, signedResourcePaths) {
   const templateDir = join(resourcesDir, 'orcad-template')
@@ -100,6 +78,5 @@ function resealSignedPackagedRipgrep(resourcesDir, signedResourcePaths) {
 
 module.exports = {
   compactPackagedOrcadRipgrep,
-  resealSignedDarwinPackagedRipgrep,
   resealSignedPackagedRipgrep
 }

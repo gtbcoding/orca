@@ -11,13 +11,21 @@ const DRIVE_PATH = /^([A-Za-z]):[/\\](.*)$/
 
 type DrivePath = { letter: string; tail: string }
 
+function trimTrailingSlashes(path: string): string {
+  let end = path.length
+  while (path[end - 1] === '/') {
+    end--
+  }
+  return path.slice(0, end)
+}
+
 function parseDrivePath(path: string): DrivePath | null {
   const match = DRIVE_PATH.exec(path)
   return match
     ? {
         letter: match[1].toLowerCase(),
         // Decode after splitting on `\`: a decoded stand-in `\` is part of a Linux name.
-        tail: fromWindowsWslNameChars(match[2].replace(/\\/g, '/').replace(/\/+$/, ''))
+        tail: fromWindowsWslNameChars(trimTrailingSlashes(match[2].replace(/\\/g, '/')))
       }
     : null
 }

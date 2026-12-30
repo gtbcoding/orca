@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { nativeImage } from 'electron'
 import {
@@ -12,6 +12,10 @@ import {
 import { readRasterImageDimensions } from '#shared/file-preview/raster-image-dimensions'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { fitAppIconToPlatformShape } from './platform-app-icon-shape'
+import {
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 // Why: 1024px covers the largest Dock and taskbar tiles; larger images only cost memory on every apply.
 const STORED_ICON_SIDE = 1024
@@ -65,15 +69,12 @@ function previewDataUrl(image: Electron.NativeImage): string {
 }
 
 async function decodeCustomAppIcon(sourcePath: string): Promise<Electron.NativeImage> {
-  const sourceStat = await stat(sourcePath).catch(() => null)
-  if (!sourceStat?.isFile()) {
-    throw new CustomAppIconImportError('unreadable')
-  }
-  if (sourceStat.size > CUSTOM_APP_ICON_MAX_BYTES) {
-    throw new CustomAppIconImportError('tooLarge')
-  }
-  const bytes = await readFile(sourcePath).catch(() => {
-    throw new CustomAppIconImportError('unreadable')
+  const { buffer: bytes } = await readNodeFileWithinLimit(sourcePath, CUSTOM_APP_ICON_MAX_BYTES, {
+    regularFileOnly: true
+  }).catch((error: unknown) => {
+    throw new CustomAppIconImportError(
+      error instanceof NodeFileReadTooLargeError ? 'tooLarge' : 'unreadable'
+    )
   })
   if (!isPngOrJpeg(bytes)) {
     throw new CustomAppIconImportError('unsupportedFormat')

@@ -1,4 +1,4 @@
-import { lstat, readFile, realpath, stat } from 'node:fs/promises'
+import { lstat, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -17,6 +17,7 @@ import {
   isProjectFileEntry,
   isProjectOutputDirectoryName
 } from './msbuild-project-output'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 // --directory collapses wholly ignored directories (node_modules/) into one row.
 const LIST_IGNORED_ARGS = [
@@ -301,11 +302,16 @@ async function readFileVerdict(
       return 'unknown'
     }
     budget.bytes -= size * 2
-    const [worktreeContent, mainContent] = await Promise.all([
-      readFile(worktreeFile, { signal: budget.signal }),
-      readFile(resolvedMainFile, { signal: budget.signal })
+    // Either file changing meanwhile fails its read, which leaves the entry 'unknown'.
+    const [worktreeCopy, mainCopy] = await Promise.all([
+      readNodeFileWithinLimit(worktreeFile, size, { noFollow: true, signal: budget.signal }),
+      readNodeFileWithinLimit(resolvedMainFile, size, {
+        noFollow: true,
+        pathStats: mainInfo,
+        signal: budget.signal
+      })
     ])
-    return worktreeContent.equals(mainContent) ? 'saved' : 'unsaved'
+    return worktreeCopy.buffer.equals(mainCopy.buffer) ? 'saved' : 'unsaved'
   } catch {
     return 'unknown'
   }

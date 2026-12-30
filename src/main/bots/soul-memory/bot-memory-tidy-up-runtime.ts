@@ -1,5 +1,5 @@
 // The runtime's one Tidy-up runner, ticked with Look around's on the automation scheduler.
-import { open, readdir, readFile } from 'node:fs/promises'
+import { open, readdir } from 'node:fs/promises'
 import { isBotBackgroundRun } from '../automations/bot-background-run-records'
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
@@ -75,7 +75,7 @@ async function readMemoryFile(path: string, chars: number, from: 'start' | 'end'
         ? new StringDecoder('utf8').write(buffer.subarray(0, bytesRead))
         : buffer.toString('utf8', skip, bytesRead)
     // Mostly whitespace near the cut: the window is short, so read it all.
-    return text.trim().length >= chars ? text : await readFile(path, 'utf8')
+    return text.trim().length >= chars ? text : await handle.readFile('utf8')
   } finally {
     await handle.close()
   }
@@ -114,10 +114,10 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
   if (existing) {
     return existing
   }
-  const store = runtime.lookAround
+  const store = runtime.parts.bots.lookAround
   const runner = new BotTidyUpRunner({
     bots: () => (runtime.parts.bots.records.enabled() ? runtime.parts.bots.records.list() : []),
-    unsettled: runtime.unsettledBotSessions,
+    unsettled: runtime.parts.bots.unsettledBotSessions,
     store,
     newChats: async (bot, since) => {
       const reads = botChatReads(runtime)
@@ -181,7 +181,8 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
       }
     },
     power: systemBackgroundRunPower(),
-    changed: (botId) => runtime.notifyBotsChanged({ botIds: [botId], kinds: ['lookAround'] }),
+    changed: (botId) =>
+      runtime.parts.bots.notifyBotsChanged({ botIds: [botId], kinds: ['lookAround'] }),
     now: Date.now
   })
   runners.set(runtime, runner)

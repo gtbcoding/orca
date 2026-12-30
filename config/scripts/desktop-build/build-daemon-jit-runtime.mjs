@@ -7,7 +7,6 @@ import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
 import { BUN_AOT_TYPED_SOURCE_ARGS } from './bun-aot-typed-source.mjs'
-import { assertMacBunUuid, compileWithBun } from './mac-bun-compiler.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..')
 const outDirIndex = process.argv.indexOf('--out-dir')
@@ -32,7 +31,7 @@ function assertSucceeded(command, result) {
 }
 
 mkdirSync(outDir, { recursive: true })
-const compiled = compileWithBun(
+const compiled = spawnSync(
   bunExecutable,
   [
     'build',
@@ -56,14 +55,11 @@ const compiled = compileWithBun(
     '--outfile',
     outFile
   ],
-  ROOT
+  { cwd: ROOT, stdio: 'inherit', timeout: 300_000 }
 )
 assertSucceeded(bunExecutable, compiled)
 if (process.platform !== 'win32') {
   chmodSync(outFile, 0o755)
-}
-if (process.platform === 'darwin') {
-  assertMacBunUuid(outFile)
 }
 verifyNativeBinaryFormat(outFile, process.platform, process.arch)
 const loadCheck = spawnSync(outFile, ['--orca-internal-child', 'daemon-entry'], {

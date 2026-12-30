@@ -81,7 +81,6 @@ export function isWindowsNativeLockError(error) {
   const text = [error?.message, error?.stack, error?.stdout, error?.stderr]
     .filter(Boolean)
     .join('\n')
-  return /(?:EPERM|operation not permitted)[\s\S]*(?:unlink|\.node|conpty\.node|pty\.node)/i.test(
-    text
-  )
+  const denial = text.search(/EPERM|operation not permitted/i)
+  return denial !== -1 && /unlink|\.node/i.test(text.slice(denial))
 }

@@ -1,7 +1,7 @@
-import { readFile, stat } from 'node:fs/promises'
 import { crc32, deflateSync } from 'node:zlib'
 import type { BrowserExtensionActionIcon } from './browser-extension-action-state'
 import { resolveInsideExtensionDirectory } from '../installation/browser-extension-manifest'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 /** Toolbar icons draw at 16 CSS px; 32 covers 2x displays. */
 const TOOLBAR_ICON_PIXELS = 32
@@ -103,10 +103,10 @@ async function readIconFile(directory: string, relativePath: string): Promise<st
     return null
   }
   try {
-    if ((await stat(absolute)).size > MAX_ICON_BYTES) {
-      return null
-    }
-    return `data:${mime};base64,${(await readFile(absolute)).toString('base64')}`
+    const { buffer } = await readNodeFileWithinLimit(absolute, MAX_ICON_BYTES, {
+      regularFileOnly: true
+    })
+    return `data:${mime};base64,${buffer.toString('base64')}`
   } catch {
     return null
   }

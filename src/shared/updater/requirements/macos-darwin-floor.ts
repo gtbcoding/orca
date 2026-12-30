@@ -7,35 +7,11 @@ const MINOR_FLOOR_DARWIN_VERSIONS: Readonly<Record<string, string>> = {
 }
 
 // macOS 11-15 run Darwin 20-24; macOS 26 runs Darwin 25.
-function darwinMajorForMacosMajor(macosMajor: number): number | null {
-  if (macosMajor >= 11 && macosMajor <= 15) {
-    return macosMajor + 9
-  }
-  return macosMajor >= 26 ? macosMajor - 1 : null
-}
-
 function macosMajorForDarwinMajor(darwinMajor: number): number | null {
   if (darwinMajor < 20) {
     return null
   }
   return darwinMajor <= 24 ? darwinMajor - 9 : darwinMajor + 1
-}
-
-/** The exact Darwin version for a macOS floor; throws when the floor has no verified mapping. */
-export function darwinVersionForMacos(macosVersion: string): string {
-  const trimmed = macosVersion.trim()
-  const minorFloor = MINOR_FLOOR_DARWIN_VERSIONS[trimmed]
-  if (minorFloor) {
-    return minorFloor
-  }
-  const match = /^(\d+)(?:\.0){0,2}$/.exec(trimmed)
-  const darwinMajor = match ? darwinMajorForMacosMajor(Number.parseInt(match[1], 10)) : null
-  if (darwinMajor === null) {
-    throw new Error(
-      `LSMinimumSystemVersion ${macosVersion} has no exact Darwin floor; add a verified mapping before shipping it`
-    )
-  }
-  return `${darwinMajor}.0.0`
 }
 
 /** The macOS version a manifest's parsed Darwin floor stands for, e.g. [22, 5, 0] -> 13.4. */

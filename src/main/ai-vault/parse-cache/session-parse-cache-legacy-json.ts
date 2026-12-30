@@ -1,5 +1,5 @@
 // Retain JSON import until supported upgrades no longer include the old writer.
-import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { readdirSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import {
   SESSION_PARSE_CACHE_SCHEMA_VERSION,
@@ -7,6 +7,7 @@ import {
 } from './session-parse-cache-database'
 import { parsePersistedSessionParseCacheRow } from './session-parse-cache-row'
 import type { PersistedSessionParseCacheEntry } from './session-parse-cache-store'
+import { readNodeFileSyncWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 // Match the old writer's maximum file size.
 const LEGACY_MAX_BYTES = 64 * 1024 * 1024
@@ -18,11 +19,10 @@ export function importLegacySessionParseCacheJson(
   seenAt: number
 ): void {
   try {
-    if (statSync(filePath).size <= LEGACY_MAX_BYTES) {
-      database.write(readLegacyEntries(readFileSync(filePath, 'utf8')), seenAt, true)
-    }
+    const { buffer } = readNodeFileSyncWithinLimit(filePath, LEGACY_MAX_BYTES)
+    database.write(readLegacyEntries(buffer.toString('utf8')), seenAt, true)
   } catch {
-    // Unreadable legacy caches fall back to a cold scan.
+    // Unreadable or oversized legacy caches fall back to a cold scan.
   }
   removeLegacyFiles(filePath)
 }

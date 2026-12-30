@@ -1,4 +1,4 @@
-import { readFile, realpath, stat } from 'node:fs/promises'
+import { realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { z } from 'zod'
 import { isQualifiedPluginKey } from '#shared/plugins/frames/plugin-tab-key'
@@ -13,6 +13,7 @@ import { readPluginCurrentPointer } from '../installation/plugin-current-pointer
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { errorMessage } from '#shared/errors/error-message'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 export const BUNDLED_PLUGIN_INDEX_FILENAME = 'bundled-plugins.json'
 const BUNDLED_PLUGIN_INDEX_MAX_BYTES = 64 * 1024
@@ -89,11 +90,10 @@ async function readBundledPluginIndex(
   root: string
 ): Promise<z.infer<typeof bundledPluginIndexSchema>> {
   const indexPath = join(root, BUNDLED_PLUGIN_INDEX_FILENAME)
-  const metadata = await stat(indexPath)
-  if (!metadata.isFile() || metadata.size > BUNDLED_PLUGIN_INDEX_MAX_BYTES) {
-    throw new Error(`bundled plugin index exceeds ${BUNDLED_PLUGIN_INDEX_MAX_BYTES} bytes`)
-  }
-  return bundledPluginIndexSchema.parse(JSON.parse(await readFile(indexPath, 'utf8')))
+  const { buffer } = await readNodeFileWithinLimit(indexPath, BUNDLED_PLUGIN_INDEX_MAX_BYTES, {
+    regularFileOnly: true
+  })
+  return bundledPluginIndexSchema.parse(JSON.parse(buffer.toString('utf8')))
 }
 
 /** Whether this release ships the plugin; false when the index can't be read. */

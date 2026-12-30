@@ -1,5 +1,10 @@
 import { lstat, readFile } from 'node:fs/promises'
 import { userInfo } from 'node:os'
+import {
+  NodeFileNotRegularError,
+  readNodeFileWithinLimit,
+  type BoundedNodeFileRead
+} from '#shared/file-content/node-bounded-file-reader'
 import { runProcess } from '@orca/process-host'
 import {
   parseRawManagedPolicy,
@@ -23,6 +28,7 @@ import {
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 
 const OS_TOOL_TIMEOUT_MS = 4_000
+const MAX_POLICY_BYTES = 4 * 1024 * 1024
 
 function isPackagedBuild(): boolean {
   return hasAppEnvironment() && getAppEnvironment().isPackaged()
@@ -238,9 +244,9 @@ export async function readLinuxManagedPolicyFromPath(
   options: { requireRootOwner?: boolean } = {}
 ): Promise<OrcaManagedPolicyLoadState> {
   const requireRootOwner = options.requireRootOwner ?? true
-  let stats
+  let policy: BoundedNodeFileRead
   try {
-    stats = await lstat(policyPath)
+    policy = await readNodeFileWithinLimit(policyPath, MAX_POLICY_BYTES, { noFollow: true })
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
       return { status: 'none' }
@@ -248,16 +254,14 @@ export async function readLinuxManagedPolicyFromPath(
     return {
       status: 'invalid',
       source: 'linux-etc',
-      error: 'Managed policy file could not be inspected.'
+      error:
+        error instanceof NodeFileNotRegularError
+          ? 'Managed policy path must be a regular file, not a symlink.'
+          : 'Managed policy file could not be read.'
     }
   }
-  if (!stats.isFile() || stats.isSymbolicLink()) {
-    return {
-      status: 'invalid',
-      source: 'linux-etc',
-      error: 'Managed policy path must be a regular file, not a symlink.'
-    }
-  }
+  // The owner and mode of the file that was read, not of whatever is at the path now.
+  const { buffer, stats } = policy
   if (requireRootOwner && stats.uid !== 0) {
     return {
       status: 'invalid',
@@ -273,7 +277,7 @@ export async function readLinuxManagedPolicyFromPath(
     }
   }
   try {
-    const contents = await readFile(policyPath, 'utf-8')
+    const contents = buffer.toString('utf8')
     return parseRawManagedPolicy(parseJsonWithoutByteOrderMark(contents), 'linux-etc')
   } catch {
     return {

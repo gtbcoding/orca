@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { runProcess } from '@orca/process-host'
@@ -29,6 +29,7 @@ import {
   readPluginManifestText
 } from '../artifacts/plugin-manifest-file'
 import { formatPluginSchemaIssues } from '../../../shared/plugins/manifest/plugin-schema-issues'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 const GIT_QUERY_TIMEOUT_MS = 30_000
 const GIT_QUERY_MAX_BYTES = 1024 * 1024
@@ -89,8 +90,10 @@ async function gitText(cwd: string, args: string[]): Promise<string> {
 }
 
 async function readTreeFile(file: string, maxBytes: number): Promise<Buffer | null> {
-  const info = await stat(file).catch(() => null)
-  return info?.isFile() && info.size <= maxBytes ? readFile(file) : null
+  return readNodeFileWithinLimit(file, maxBytes, { regularFileOnly: true }).then(
+    ({ buffer }) => buffer,
+    () => null
+  )
 }
 
 async function committedReleaseEntry(

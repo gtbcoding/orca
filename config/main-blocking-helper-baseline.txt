@@ -37,7 +37,7 @@
 1 src/main/ai-vault/discovery/session-scanner-source-discovery.ts
 1 src/main/ai-vault/listing/cached-session-list.ts
 9 src/main/ai-vault/parse-cache/session-parse-cache-database.ts
-1 src/main/ai-vault/parse-cache/session-parse-cache-legacy-json.ts
+2 src/main/ai-vault/parse-cache/session-parse-cache-legacy-json.ts # checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 20 src/main/ai-vault/parse-cache/session-parse-cache-persistence.ts # +1: pruneOtherSessionParseCacheVersions once per scanner-child database open; +5: resume-point side table access, orphan prune and delete with its row, scanner child only
 3 src/main/ai-vault/parse-cache/session-parse-cache-version-files.ts # once per scanner-child database open: probe and prune the few other-version cache files; not Electron main
 1 src/main/ai-vault/parse-cache/session-resume-points-table.ts # scanner child only: side-table setup at database open
@@ -178,11 +178,11 @@
 1 src/main/claude-accounts/profiles/routing/claude-profile-launch-preparation.ts
 8 src/main/claude-accounts/profiles/routing/claude-profile-router.ts
 1 src/main/claude-accounts/profiles/setup/claude-profile-history.ts
-14 src/main/claude-accounts/profiles/setup/claude-profile-prompt-history.ts
+17 src/main/claude-accounts/profiles/setup/claude-profile-prompt-history.ts # checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 10 src/main/claude-accounts/profiles/setup/claude-profile-provisioning.ts
 6 src/main/claude-accounts/profiles/setup/claude-profile-settings.ts
 4 src/main/claude-accounts/profiles/setup/claude-profile-setup.ts # Only the setup worker resumes deferred settings before installing hooks.
-1 src/main/claude-accounts/profiles/setup/claude-profile-sharing.ts
+3 src/main/claude-accounts/profiles/setup/claude-profile-sharing.ts # checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 1 src/main/claude-accounts/profiles/wsl/claude-profile-wsl-entry.ts
 1 src/main/claude-accounts/profiles/wsl/claude-profile-wsl-provision.ts
 4 src/main/claude-accounts/selection/claude-account-selection.ts
@@ -239,7 +239,7 @@
 3 src/main/codex-accounts/runtime-home/credentials/shared-runtime-auth-file.ts
 1 src/main/codex-accounts/runtime-home/credentials/shared-runtime-auth-provenance.ts
 4 src/main/codex-accounts/runtime-home/credentials/system-default-auth-mirror.ts
-2 src/main/codex-accounts/runtime-home/legacy-host/legacy-codex-home-migration.ts
+3 src/main/codex-accounts/runtime-home/legacy-host/legacy-codex-home-migration.ts # checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 19 src/main/codex-accounts/runtime-home/legacy-host/legacy-shared-auth-migration.ts
 2 src/main/codex-accounts/runtime-home/legacy-host/legacy-shared-config-compatibility.ts
 2 src/main/codex-accounts/runtime-home/routing/host-account-selection.ts
@@ -359,7 +359,7 @@
 1 src/main/core-desktop/desktop-core-shutdown.ts # moved unchanged from main-process-quit.ts (one-shot quit metadata clear)
 2 src/main/crash-reporting/process-exits/process-gone-diagnostics.ts
 1 src/main/crash-reporting/process-exits/process-gone-recorder.ts
-2 src/main/crash-reporting/reports/crash-feedback-diagnostic-bundle.ts
+1 src/main/crash-reporting/reports/crash-feedback-diagnostic-bundle.ts
 6 src/main/cursor/hook-service.ts
 2 src/main/daemon/admission/automatic-work-run-marker-store.ts
 2 src/main/daemon/admission/daemon-process-growth-monitor.ts
@@ -456,11 +456,10 @@
 5 src/main/emulator/android/scrcpy-server-download.ts
 10 src/main/emulator/android/scrcpy-stream-session.ts
 3 src/main/emulator/backends/android-emulator-backend.ts
-4 src/main/emulator/backends/ios-emulator-backend.ts
+2 src/main/emulator/backends/ios-emulator-backend.ts
 2 src/main/emulator/emulator-probe.ts
-4 src/main/emulator/serve-sim-execution.ts
+2 src/main/emulator/serve-sim-execution.ts
 9 src/main/emulator/serve-sim-runtime-materializer.ts
-1 src/main/emulator/simctl-simulator-devices.ts
 1 src/main/environment-doctor/environment-doctor-host.ts
 4 src/main/environment-providers/shell-recipe-driver.ts
 2 src/main/ephemeral-vm/failed-start-cleanup.ts
@@ -502,7 +501,7 @@
 2 src/main/git/command-runner/process-capture/windows-abandoned-root-retirement.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); the per-PID check then opens one process (microseconds) and the async snapshot runs only after ESRCH or a proven pid reuse
 3 src/main/git/command-runner/process-capture/windows-pid-signal-admission.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); the per-PID check then opens one process (microseconds)
 18 src/main/git/repositories/discovery/repo-detection.ts # main-checkout root lookup moved here from local-repo-registration.ts, which dropped to 1; +1 Windows 8.3 root expansion, only for win32 "~" paths after Git fails
-16 src/main/git/repositories/discovery/repo-git-marker-scan.ts
+17 src/main/git/repositories/discovery/repo-git-marker-scan.ts # checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 16 src/main/github/pr-watch/pr-head-evaluation.ts
 2 src/main/github/pr-watch/pr-pending-actions.ts
 18 src/main/github/pr-watch/pr-watch-storage.ts
@@ -513,10 +512,10 @@
 1 src/main/grok-accounts/status.ts
 1 src/main/grok/grok-text-task.ts
 16 src/main/grok/hook-service.ts
-1 src/main/hang-watchdog/hang-detection-marker.ts
+2 src/main/hang-watchdog/hang-detection-marker.ts # checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 1 src/main/hang-watchdog/main-thread-hang-watchdog.ts
 5 src/main/hang-watchdog/previous-hang-detection.ts
-4 src/main/hang-watchdog/renderer-hang-records.ts
+5 src/main/hang-watchdog/renderer-hang-records.ts # checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 4 src/main/hermes/hermes-acp-launch-spec.ts
 4 src/main/hermes/hermes-default-home.ts
 10 src/main/hermes/hermes-home-filesystem.ts # install-time profile enumeration (startup/hooks toggle/Hermes launch-settings change); writeFileAtomically takes over two writeFileSync calls (sync-fs row 8 -> 7) and runs only when a plugin file changed
@@ -543,7 +542,7 @@
 2 src/main/ipc/computer-use-permissions.ts
 2 src/main/ipc/custom-app-icon.ts
 1 src/main/ipc/desktop-core-owner-setting-ipc.ts # explicit user toggle of hidden experimental desktop-core-owner.json setting
-22 src/main/ipc/diagnostics.ts
+21 src/main/ipc/diagnostics.ts
 1 src/main/ipc/emulator/emulator-video-stream.ts
 4 src/main/ipc/ephemeral-vm/ephemeral-vm-provision-handler.ts # split out of ephemeral-vm.ts; runs only on invoked provisions, never at boot
 1 src/main/ipc/ephemeral-vm/ephemeral-vm-recipe-context.ts
@@ -639,7 +638,7 @@
 5 src/main/linear/teams/linear-team-queries.ts
 6 src/main/macos-permissions/macos-tcc-prompt-notice.ts
 5 src/main/managed-data-accounts/credential-capture.ts
-1 src/main/managed-data-accounts/profile-removal.ts
+2 src/main/managed-data-accounts/profile-removal.ts # checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 2 src/main/managed-data-accounts/service.ts
 2 src/main/managed-server/activation/orcad-activation-fence-hold.ts
 15 src/main/managed-server/activation/orcad-activation-lock.ts
@@ -703,9 +702,9 @@
 3 src/main/node-runtime/managed-runtime-installation.ts
 1 src/main/node-runtime/managed-runtime-release-install.ts
 1 src/main/node-runtime/managed-runtime-release-users.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check); read only when a launch runs from a managed release
-1 src/main/node-runtime/managed-runtime-release.ts
+2 src/main/node-runtime/managed-runtime-release.ts # checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 9 src/main/notebook/python-environments.ts
-4 src/main/observability/bundle.ts
+5 src/main/observability/bundle.ts # checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 4 src/main/observability/index.ts
 4 src/main/observability/local-file-sink.ts
 2 src/main/omp/omp-transcript-import.ts
@@ -830,11 +829,10 @@
 6 src/main/persistence/migrating-orcad-catalog/cutover-journals/migration-journal-directory.ts
 1 src/main/persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal.ts
 21 src/main/persistence/migrating-orcad-catalog/orcad-catalog-import.ts
-2 src/main/persistence/migrating-orcad-catalog/source/catalog/orcad-source-export.ts
+1 src/main/persistence/migrating-orcad-catalog/source/catalog/orcad-source-export.ts
 1 src/main/persistence/migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-cleanup.ts
-5 src/main/persistence/migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-retention.ts
-4 src/main/persistence/migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-state.ts
-1 src/main/persistence/migrating-orcad-catalog/source/sessions/orcad-source-workspace-session.ts
+4 src/main/persistence/migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-retention.ts
+3 src/main/persistence/migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-state.ts
 14 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-scrollback-snapshot-transfer.ts
 16 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-shell-history-installer.ts
 1 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer.ts
@@ -851,7 +849,7 @@
 1 src/main/persistence/moving-wsl-projects/wsl-move-driver.ts
 1 src/main/persistence/preferences/active-view-preference.ts
 5 src/main/persistence/profile-state/access/profile-state-access-identity.ts
-26 src/main/persistence/profile-state/access/profile-state-access-owner.ts
+27 src/main/persistence/profile-state/access/profile-state-access-owner.ts # checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 7 src/main/persistence/profile-state/access/profile-state-access.ts
 6 src/main/persistence/profile-state/automation-runs/profile-state-automation-runs-migration.ts
 4 src/main/persistence/profile-state/automation-runs/profile-state-automation-runs-reader.ts
@@ -905,12 +903,12 @@
 13 src/main/pi/managed-extensions/legacy-omp-overlay-migration.ts
 3 src/main/pi/managed-extensions/titlebar-extension-service.ts
 2 src/main/pi/rpc/launch/rpc-launch-resolution.ts
-1 src/main/plugins/appearance/plugin-appearance-service.ts
+2 src/main/plugins/appearance/plugin-appearance-service.ts # checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 5 src/main/plugins/development/plugin-dev-watcher.ts
 1 src/main/plugins/panels/frame-serving/plugin-frame-module-transform.ts
 1 src/main/plugins/panels/plugin-frame-protocol.ts
 2 src/main/plugins/panels/plugin-source-transpile-client.ts
-2 src/main/plugins/storage/plugin-storage-store.ts
+3 src/main/plugins/storage/plugin-storage-store.ts # checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 1 src/main/plugins/workers/parent-process/plugin-worker-env.ts # one-shot per worker spawn: the same CLI launcher path terminals and agent children already resolve
 1 src/main/ports/darwin-listener-verify.ts # Targeted Darwin lsof runs in the port-scan worker; the only sync call is the worker client's one existsSync per lazy worker spawn
 2 src/main/ports/darwin-process-metadata.ts
@@ -949,7 +947,7 @@
 1 src/main/pty/history/history-gc-worktree-ids.ts
 6 src/main/pty/history/terminal-history-deletion.ts
 9 src/main/pty/history/terminal-history-gc.ts
-6 src/main/pty/history/terminal-history.ts
+7 src/main/pty/history/terminal-history.ts # checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 8 src/main/pty/host-env/assembly.ts
 6 src/main/pty/host-env/codex-home.ts
 2 src/main/pty/host-env/opencode-config.ts
@@ -957,7 +955,7 @@
 1 src/main/pty/host-env/spawn-startup-target.ts
 2 src/main/pty/process-retirement/posix-pty-process-groups.ts
 3 src/main/pty/scrollback/overlay-mirror.ts
-2 src/main/pty/scrollback/terminal-scrollback-snapshots.ts
+3 src/main/pty/scrollback/terminal-scrollback-snapshots.ts # checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 1 src/main/pty/shell-startup/codex-shell-launch-preflight.ts
 2 src/main/pty/shell-startup/git-bash.ts
 4 src/main/pty/shell-startup/legacy-terminal-posix-tombstone.ts
@@ -1023,7 +1021,7 @@
 2 src/main/runtime/mobile-cloud-relay/authentication/relay-auth-context.ts
 1 src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts
 2 src/main/runtime/mobile-cloud-relay/pairing/relay-revoke-outbox.ts
-4 src/main/runtime/mobile-cloud-relay/region-selection/relay-region-preference.ts
+5 src/main/runtime/mobile-cloud-relay/region-selection/relay-region-preference.ts # checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 1 src/main/runtime/orchestration/addressing/orchestration-fleet-agent-status-snapshot.ts
 4 src/main/runtime/orchestration/addressing/orchestration-party-location.ts
 1 src/main/runtime/orchestration/coordinator/coordinator.ts
@@ -1430,7 +1428,7 @@
 3 src/main/runtime/rpc/server/pairing/bot-share-device-store.ts # startup load hardens and sets aside a corrupt file once; per share change writeSecureFileAsync keeps only its renameSync
 12 src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts # writeAsync calls writeSecureFileAsync (sync guarded renameSync only; staging/fsync moved off-thread)
 2 src/main/runtime/rpc/server/pairing/device-registry-file-read.ts
-3 src/main/runtime/rpc/server/pairing/e2ee-keypair.ts
+4 src/main/runtime/rpc/server/pairing/e2ee-keypair.ts # checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 2 src/main/runtime/rpc/server/pairing/host-pairing-identity.ts # moved from runtime-rpc-lifecycle.ts
 1 src/main/runtime/rpc/server/pairing/pairing-parts.ts # moved from runtime-rpc-mobile-devices.ts
 1 src/main/runtime/rpc/server/runtime-metadata-publication.ts # moved from runtime-rpc-request-admission.ts
@@ -1491,7 +1489,7 @@
 2 src/main/ssh/authentication/ssh2-credential-fallback.ts
 2 src/main/ssh/config/ssh-config-alias-claim.ts
 3 src/main/ssh/config/ssh-config-host-picker.ts
-6 src/main/ssh/config/ssh-config-include-expander.ts
+7 src/main/ssh/config/ssh-config-include-expander.ts # checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 2 src/main/ssh/config/ssh-config-parser.ts
 2 src/main/ssh/connection/channels/ssh-connection-session-channels.ts
 2 src/main/ssh/connection/ssh-connect-config.ts
@@ -1518,12 +1516,11 @@
 3 src/main/ssh/targets/ssh-target-route-resolution.ts
 1 src/main/startup/agent-accounts/codex-launch-preparation.ts
 1 src/main/startup/agent-accounts/codex-session-resume-launch.ts
-2 src/main/startup/animation-offload/animation-offload.ts # startup-only: before ready, reads one tiny file to decide a Chromium feature, and which profile is active if that file has any
-10 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry: must read Orca's folders before the instance lock writes into them (a saved profile stops at one marker stat); +1 one-shot animation offload marker read before ready
+9 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry: must read Orca's folders before the instance lock writes into them (a saved profile stops at one marker stat)
 10 src/main/startup/desktop-core-owner-store.ts # pre-Store startup read/crash-loop guard, one-shot ready/quit clear, and explicit user toggle for desktop-core-owner.json
 1 src/main/startup/diagnostics/event-loop-stall-probe.ts
 3 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
-10 src/main/startup/gpu-recovery/gpu-lifecycle.ts
+11 src/main/startup/gpu-recovery/gpu-lifecycle.ts
 31 src/main/startup/linux-display/ensure-virtual-display.ts # one-shot pre-ready Linux Xvfb startup and teardown
 3 src/main/startup/linux-display/x-display-artifacts.ts
 3 src/main/startup/linux-display/xvfb-xauthority.ts # one-shot pre-ready Linux Xvfb Xauthority setup and teardown
@@ -1643,7 +1640,7 @@
 2 src/main/workspaces/creation/preparation/worktree-create-preparation.ts
 1 src/main/workspaces/execution-host/local-project-runtime-pty-options.ts
 1 src/main/workspaces/execution-host/local-project-runtime-resolution.ts
-4 src/main/workspaces/execution-host/project-runtime-git-router.ts
+5 src/main/workspaces/execution-host/project-runtime-git-router.ts # checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 1 src/main/workspaces/removal/execution/worktree-removal-ownership.ts
 1 src/main/workspaces/removal/retirement/worktree-retirement-discovery.ts
 1 src/main/workspaces/removal/worktree-removal-process-cleanup.ts
@@ -1695,7 +1692,7 @@
 3 src/shared/agent-hook-listener/grok-result-discovery.ts
 1 src/shared/agent-hook-listener/normalization/normalize-hook-payload.ts
 4 src/shared/agent-hook-listener/pane-provider-session.ts
-4 src/shared/agent-hook-listener/provider-dispatch.ts
+3 src/shared/agent-hook-listener/provider-dispatch.ts
 7 src/shared/agent-hook-listener/providers/codex/codex-events.ts
 1 src/shared/agent-hook-listener/providers/codex/codex-subagent-identity.ts
 1 src/shared/agent-hook-listener/providers/codex/codex-subagent-reviewer.ts
@@ -1703,7 +1700,7 @@
 3 src/shared/agent-hook-listener/providers/codex/codex-subagent-transcript.ts
 1 src/shared/agent-hook-listener/providers/grok/grok-session-paths.ts
 1 src/shared/agent-hook-listener/providers/grok/grok-tool-fields.ts
-3 src/shared/agent-hook-listener/providers/jcode/jcode-session-files.ts
+4 src/shared/agent-hook-listener/providers/jcode/jcode-session-files.ts # checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 2 src/shared/agent-hook-listener/providers/jcode/jcode-turn-prompt.ts
 1 src/shared/agent-hook-listener/providers/muse/muse-events.ts
 2 src/shared/agent-hook-listener/providers/muse/muse-session-log.ts
@@ -1750,7 +1747,7 @@
 21 src/shared/secure-storage/secure-file.ts # renameFileWithWindowsRetry replaces bare renameSync; recordPublishedSecureFile shared with Windows async publish
 5 src/shared/secure-storage/secure-path-windows-acl.ts
 2 src/shared/secure-storage/windows-security-addon.ts
-3 src/shared/shell/command-resolution/cli-fs-reads.ts # sync runner for CLI lookups; isNativeExecutable moved here from node-cli-command-resolution (16 -> 13) so withCliRuntimeOnPath has an async form
+4 src/shared/shell/command-resolution/cli-fs-reads.ts # sync runner for CLI lookups; isNativeExecutable moved here from node-cli-command-resolution (16 -> 13) so withCliRuntimeOnPath has an async form; checked readNodeFileSyncWithinLimit replaces statSync + readFileSync
 7 src/shared/shell/command-resolution/node-cli-command-resolution.ts
 1 src/shared/shell/command-resolution/nvm-version-directories.ts
 1 src/shared/shell/launch/startup-command-staging.ts

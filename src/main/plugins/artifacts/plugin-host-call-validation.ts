@@ -1,4 +1,4 @@
-import { readFile, realpath, stat } from 'node:fs/promises'
+import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import {
   pluginHostCallFindings,
@@ -7,6 +7,11 @@ import {
 } from '#shared/plugins/authoring/plugin-host-call-checks'
 import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import { isInsidePluginRoot } from './plugin-contained-artifact'
+import {
+  NodeFileNotRegularError,
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 /** Reads a plugin file for the host-call scan: by its real path, and never past `maxBytes`. */
 async function readPluginCode(
@@ -25,15 +30,19 @@ async function readPluginCode(
   if (!isInsidePluginRoot(rootReal, real)) {
     return { skipped: 'a symlink takes it outside the plugin' }
   }
-  const info = await stat(real)
-  if (!info.isFile()) {
-    return null
+  try {
+    // `real` has no links left, so one here now could lead outside the plugin.
+    const { buffer } = await readNodeFileWithinLimit(real, maxBytes, { noFollow: true })
+    return { text: buffer.toString('utf8') }
+  } catch (error) {
+    if (error instanceof NodeFileNotRegularError) {
+      return null
+    }
+    if (error instanceof NodeFileReadTooLargeError) {
+      return { skipped: `larger than ${maxBytes} bytes` }
+    }
+    throw error
   }
-  // Why stat first: a huge bundle must be refused before it is read into memory.
-  if (info.size > maxBytes) {
-    return { skipped: `larger than ${maxBytes} bytes` }
-  }
-  return { text: await readFile(real, 'utf8') }
 }
 
 /** The host-call findings `orca plugin validate` and `pnpm validate:plugin` report for a folder. */

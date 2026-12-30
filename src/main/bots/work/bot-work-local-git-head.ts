@@ -2,6 +2,8 @@
 import { constants as fsConstants } from 'node:fs'
 import { lstat, open, readFile, readlink, realpath, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { MAX_GITFILE_BYTES } from '#shared/git/metadata/gitdir-marker-payload'
 
 const GIT_SPACE_RE = /^[ \t\r\n]+|[ \t\r\n]+$/g
 const MAX_SYMREF_DEPTH = 10
@@ -54,7 +56,11 @@ async function readRefFile(refPath: string): Promise<RefFileRead> {
       if (info.isDirectory()) {
         return { kind: 'missing' }
       }
-      return { kind: 'text', text: await readFile(refPath, 'utf8') }
+      const { buffer } = await readNodeFileWithinLimit(refPath, MAX_GITFILE_BYTES, {
+        noFollow: true,
+        pathStats: info
+      })
+      return { kind: 'text', text: buffer.toString('utf8') }
     } catch (error) {
       const code = errorCode(error)
       return code === 'ENOENT' || code === 'ENOTDIR' ? { kind: 'missing' } : { kind: 'fallback' }

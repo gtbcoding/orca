@@ -1,5 +1,4 @@
 import { ipcMain } from 'electron'
-import { readFile, stat } from 'node:fs/promises'
 import { extname, normalize } from 'node:path'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
@@ -12,6 +11,11 @@ import {
 } from './notification-sound-selection'
 import { isOrcaSilencedByFocus } from '../../notifications/notification-focus-state'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import {
+  NodeFileNotRegularError,
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 const MAX_NOTIFICATION_SOUND_BYTES = 10 * 1024 * 1024
 
@@ -59,17 +63,19 @@ export function registerNotificationSoundHandlers(
     }
 
     try {
-      const fileStat = await stat(normalizedPath)
-      if (!fileStat.isFile()) {
+      const { buffer } = await readNodeFileWithinLimit(
+        normalizedPath,
+        MAX_NOTIFICATION_SOUND_BYTES,
+        { regularFileOnly: true }
+      )
+      return { ok: true, data: new Uint8Array(buffer), mimeType, path: normalizedPath }
+    } catch (error) {
+      if (error instanceof NodeFileNotRegularError) {
         return { ok: false, reason: 'invalid-path' }
       }
-      if (fileStat.size > MAX_NOTIFICATION_SOUND_BYTES) {
+      if (error instanceof NodeFileReadTooLargeError) {
         return { ok: false, reason: 'too-large' }
       }
-
-      const data = await readFile(normalizedPath)
-      return { ok: true, data: new Uint8Array(data), mimeType, path: normalizedPath }
-    } catch {
       return { ok: false, reason: 'read-failed' }
     }
   })

@@ -3,26 +3,18 @@
 import { spawn } from 'node:child_process'
 import path from 'node:path'
 import process from 'node:process'
+import { resolveDirectPnpmSpawn } from '../../config/scripts/tool-invocation/pnpm-cli-invocation.mjs'
 import { ensureMobileExpoCli } from './mobile-expo-cli.mjs'
 
 const scriptDir = import.meta.dirname
 const mobileDir = path.resolve(scriptDir, '..')
 
-function pnpmCommand(args) {
-  return {
-    command: 'pnpm',
-    args,
-    shell: process.platform === 'win32'
-  }
-}
-
 function runPnpm(args) {
-  const pnpm = pnpmCommand(args)
+  const pnpm = resolveDirectPnpmSpawn(args)
   return new Promise((resolve, reject) => {
     const child = spawn(pnpm.command, pnpm.args, {
       cwd: mobileDir,
       env: process.env,
-      shell: pnpm.shell,
       stdio: 'inherit'
     })
     child.on('error', reject)

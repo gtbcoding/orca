@@ -29,7 +29,11 @@ const GRAPHQL_MUTATION_KEYWORD = /(?:^|[\s,}])mutation(?:[\s,({@]|$)/
 
 function stripGraphQlCommentsAndStrings(query: string): string {
   // Replace strings and comments with spaces, honoring GraphQL \""" block-string escapes.
-  return query.replace(/"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\\r\n])*"|#[^\r\n]*/g, ' ')
+  // An unterminated string matches with an empty close and stays, so it cannot be rescanned from each quote.
+  return query.replace(
+    /"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\\r\n])*("?)|#[^\r\n]*/g,
+    (text, close?: string) => (close === '' ? text : ' ')
+  )
 }
 
 export function graphqlQueryIsMutation(query: string): boolean {

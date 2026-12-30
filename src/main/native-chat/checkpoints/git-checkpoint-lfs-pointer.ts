@@ -1,4 +1,3 @@
-import { lstat, open } from 'node:fs/promises'
 import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import {
   buildCheckpointEnv,
@@ -9,6 +8,7 @@ import {
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
 import { MAX_LFS_POINTER_SCAN_BYTES, parseGitLfsPointer } from '../../git/objects/git-lfs-pointer'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 const CAT_FILE_BATCH_CHECK_CHUNK_SIZE = 2000
 const CAT_FILE_BATCH_CONTENT_CHUNK_SIZE = 500
@@ -176,18 +176,12 @@ export async function worktreeHoldsNoLfsPayload(
     return false
   }
   try {
-    const info = await lstat(resolved.hostPath)
-    if (!info.isFile() || info.size === 0 || info.size > MAX_LFS_POINTER_SCAN_BYTES) {
-      return false
-    }
-    const handle = await open(resolved.hostPath, 'r')
-    try {
-      const buffer = Buffer.alloc(MAX_LFS_POINTER_SCAN_BYTES + 1)
-      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
-      return isGitLfsPointer(buffer.subarray(0, bytesRead))
-    } finally {
-      await handle.close()
-    }
+    const { buffer } = await readNodeFileWithinLimit(
+      resolved.hostPath,
+      MAX_LFS_POINTER_SCAN_BYTES,
+      { noFollow: true }
+    )
+    return buffer.length > 0 && isGitLfsPointer(buffer)
   } catch (error) {
     return isDefinitiveAbsence(error)
   }

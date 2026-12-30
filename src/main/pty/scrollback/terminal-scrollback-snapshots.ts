@@ -1,11 +1,15 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT } from '#shared/terminal/replay/terminal-scrollback-limits'
 import { errorMessage } from '#shared/errors/error-message'
+import {
+  NodeFileReadTooLargeError,
+  readNodeFileSyncWithinLimit
+} from '#shared/file-content/node-bounded-file-reader'
 
 const SNAPSHOT_DIR_NAME = 'terminal-scrollback'
 const REF_PREFIX = 'v1'
@@ -82,15 +86,18 @@ export function readTerminalScrollbackStoredSnapshotSync(
   let unreadable = paths.length === 0
   for (const path of paths) {
     try {
-      if (statSync(path).size > TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT) {
-        return null
-      }
-      const bytes = readFileSync(path)
+      const { buffer: bytes } = readNodeFileSyncWithinLimit(
+        path,
+        TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT
+      )
       // An empty file holds no history, but another root may.
       if (bytes.length > 0) {
         return bytes
       }
     } catch (error) {
+      if (error instanceof NodeFileReadTooLargeError) {
+        return null
+      }
       unreadable ||= !(error instanceof Error && 'code' in error && error.code === 'ENOENT')
     }
   }
